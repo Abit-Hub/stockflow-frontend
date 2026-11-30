@@ -8,3 +8,5 @@ export { productsApi } from './products.api';
 export { salesApi } from './sales.api';
 export { stockApi } from './stock.api';
 export { dashboardApi } from './dashboard.api';
+export { usersApi } from './users.api';
+export { settingsApi } from './settings.api';

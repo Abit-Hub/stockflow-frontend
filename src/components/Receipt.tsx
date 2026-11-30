@@ -4,12 +4,19 @@
 import { forwardRef } from "react";
 import { format } from "date-fns";
 import Barcode from "react-barcode";
+import { useSettings } from "@/hooks/useSettings";
 
 interface ReceiptProps {
   sale: any;
 }
 
 const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(({ sale }, ref) => {
+  const { settings } = useSettings();
+  const footerLines = settings.receiptFooter
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
@@ -26,10 +33,10 @@ const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(({ sale }, ref) => {
     <div ref={ref} className="bg-white p-8 max-w-sm mx-auto font-mono text-sm">
       {/* Header */}
       <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold mb-2">STOCKFLOW</h1>
-        <p className="text-xs">Inventory Management System</p>
-        <p className="text-xs">Phone: +234-XXX-XXXX-XXX</p>
-        <p className="text-xs">Email: info@stockflow.com</p>
+        <h1 className="text-2xl font-bold mb-2 uppercase">{settings.businessName}</h1>
+        {settings.address && <p className="text-xs">{settings.address}</p>}
+        {settings.phone && <p className="text-xs">Phone: {settings.phone}</p>}
+        {settings.email && <p className="text-xs">Email: {settings.email}</p>}
       </div>
 
       {/* Divider */}
@@ -143,9 +150,11 @@ const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(({ sale }, ref) => {
 
       {/* Footer */}
       <div className="text-center text-xs mt-6 space-y-1">
-        <p className="font-bold">THANK YOU FOR YOUR BUSINESS!</p>
-        <p>Goods sold are not returnable</p>
-        <p>Please keep this receipt for your records</p>
+        {footerLines.map((line, i) => (
+          <p key={i} className={i === 0 ? "font-bold" : undefined}>
+            {line}
+          </p>
+        ))}
       </div>
 
       {/* Divider */}

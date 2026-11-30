@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { ApiResponse, PaginationMeta, Sale, SaleSummary } from '@/types';
 
 interface SaleItem {
   productId: string;
@@ -16,50 +17,37 @@ interface CreateSaleData {
 }
 
 export const salesApi = {
-  /**
-   * Create sale
-   */
-  create: async (saleData: CreateSaleData) => {
-    const { data } = await apiClient.post('/sales', saleData);
+  create: async (saleData: CreateSaleData): Promise<ApiResponse<{ sale: Sale }>> => {
+    const { data } = await apiClient.post<ApiResponse<{ sale: Sale }>>('/sales', saleData);
     return data;
   },
 
-  /**
-   * Get all sales with filters
-   */
   getAll: async (params?: {
     startDate?: string;
     endDate?: string;
     paymentMethod?: string;
     cashierId?: string;
+    search?: string;
+    status?: 'active' | 'void' | 'all';
     page?: number;
     limit?: number;
-  }) => {
-    const { data } = await apiClient.get('/sales', { params });
+  }): Promise<ApiResponse<{ sales: Sale[]; pagination: PaginationMeta }>> => {
+    const { data } = await apiClient.get<ApiResponse<{ sales: Sale[]; pagination: PaginationMeta }>>('/sales', { params });
     return data;
   },
 
-  /**
-   * Get sales summary
-   */
-  getSummary: async (params?: { startDate?: string; endDate?: string }) => {
-    const { data } = await apiClient.get('/sales/summary', { params });
+  getSummary: async (params?: { startDate?: string; endDate?: string }): Promise<ApiResponse<SaleSummary>> => {
+    const { data } = await apiClient.get<ApiResponse<SaleSummary>>('/sales/summary', { params });
     return data;
   },
 
-  /**
-   * Get sale by ID
-   */
-  getById: async (id: string) => {
-    const { data } = await apiClient.get(`/sales/${id}`);
+  getById: async (id: string): Promise<ApiResponse<{ sale: Sale }>> => {
+    const { data } = await apiClient.get<ApiResponse<{ sale: Sale }>>(`/sales/${id}`);
     return data;
   },
 
-  /**
-   * Void sale
-   */
-  void: async (id: string, reason: string) => {
-    const { data } = await apiClient.post(`/sales/${id}/void`, { reason });
+  void: async (id: string, reason: string): Promise<{ success: boolean; message: string }> => {
+    const { data } = await apiClient.post<{ success: boolean; message: string }>(`/sales/${id}/void`, { reason });
     return data;
   },
 };

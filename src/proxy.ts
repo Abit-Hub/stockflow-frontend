@@ -10,7 +10,7 @@ export function proxy(request: NextRequest) {
   const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
 
   // If user is not authenticated and trying to access a protected route, redirect to login
-  if (!token && !isPublicRoute && !pathname.startsWith('/')) {
+  if (!token && !isPublicRoute) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);
     return NextResponse.redirect(loginUrl);

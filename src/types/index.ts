@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export interface User {
   id: string;
   email: string;
@@ -27,12 +26,26 @@ export interface ApiError {
   }>;
 }
 
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+}
+
 export interface Product {
   id: string;
   sku: string;
   name: string;
   description?: string;
-  costPrice: string;
+  /** Omitted by the API for cashiers (TECHNICIAN) */
+  costPrice?: string;
   sellingPrice: string;
   quantity: number;
   reorderLevel: number;
@@ -48,23 +61,85 @@ export interface Product {
   updatedAt: string;
 }
 
+export interface Category {
+  id: string;
+  name: string;
+  code: string;
+  _count: { products: number };
+}
+
+export type PaymentMethod = 'CASH' | 'TRANSFER' | 'POS';
+export type StockLogType = 'IN' | 'OUT' | 'ADJUSTMENT';
+export type DiscountType = 'AMOUNT' | 'PERCENTAGE';
+
+export interface SaleItem {
+  id: string;
+  quantity: number;
+  unitPrice: string;
+  unitCost: string;
+  subtotal: string;
+  product: { id: string; name: string; sku: string };
+}
+
+export interface Sale {
+  id: string;
+  invoiceNumber: string;
+  subtotal: string;
+  discount: string;
+  discountType: DiscountType;
+  total: string;
+  /** Omitted by the API for cashiers (TECHNICIAN) */
+  totalProfit?: string;
+  paymentMethod: PaymentMethod;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+  isVoid: boolean;
+  createdAt: string;
+  cashier: { id: string; name: string };
+  items: SaleItem[];
+}
+
+export interface SaleSummary {
+  totalSales: number;
+  totalProfit: number;
+  totalTransactions: number;
+  averageTransaction: number;
+}
+
+export interface StockLog {
+  id: string;
+  type: StockLogType;
+  quantity: number;
+  previousQty: number;
+  newQty: number;
+  reason: string;
+  notes?: string;
+  createdAt: string;
+  product: { id: string; name: string; sku: string };
+  user: { id: string; name: string };
+}
+
 export interface DashboardStats {
-  today: {
-    sales: number;
-    profit: number;
-    transactions: number;
-  };
+  today: { sales: number; profit: number; transactions: number };
   inventory: {
     totalProducts: number;
     lowStockCount: number;
-    lowStockProducts: Array<{
-      id: string;
-      name: string;
-      sku: string;
-      quantity: number;
-      reorderLevel: number;
-    }>;
+    lowStockProducts: Array<{ id: string; name: string; sku: string; quantity: number; reorderLevel: number }>;
   };
-  recentSales: Array<any>;
-  topProducts: Array<any>;
+  recentSales: Sale[];
+  topProducts: Array<{ id: string; name: string; sku: string; totalSold: number; revenue: number }>;
+}
+
+export interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+export interface BusinessSettings {
+  businessName: string;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  receiptFooter: string;
 }

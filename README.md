@@ -1,36 +1,24 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StockFlow frontend
 
-## Getting Started
+Next.js 16 (App Router) + Tailwind 4. Talks to the StockFlow API.
 
-First, run the development server:
-
+## Local development
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env        # point NEXT_PUBLIC_API_URL at your API
+pnpm install
+pnpm dev                    # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment
+`NEXT_PUBLIC_API_URL`: API base URL including `/api/v1`. It is baked in at **build** time, so redeploy after changing it.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deploy (Netlify)
+1. Import the repo. Netlify detects Next.js; `netlify.toml` sets the build command and Node 20 (do not set a publish directory).
+2. Add `NEXT_PUBLIC_API_URL=https://<api-host>/api/v1` under Site settings -> Environment variables, then deploy.
+3. Add the Netlify URL to the API's `ALLOWED_ORIGINS`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Checks
+`pnpm lint` / `pnpm exec tsc --noEmit` / `pnpm build` (also run in CI).
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Known limits
+Auth tokens live in JS-readable cookies (`SameSite=Strict`). Moving to httpOnly cookies requires the API and site to share a registrable domain (e.g. `app.` and `api.` of one domain).

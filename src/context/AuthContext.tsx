@@ -16,15 +16,16 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (
-    name: string,
-    email: string,
-    password: string,
-    role: User["role"]
-  ) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
+
+const COOKIE_OPTIONS: Cookies.CookieAttributes = {
+  expires: 7,
+  sameSite: "strict",
+  secure: typeof window !== "undefined" && window.location.protocol === "https:",
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -57,30 +58,34 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loadUser();
   }, []);
 
+  // Listen for 401 unauthorized events from the API client
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+  }, []);
+
   const login = async (email: string, password: string) => {
     const response = await authApi.login(email, password);
 
     // Store tokens in cookies
-    Cookies.set("token", response.data.token, { expires: 7 });
-    Cookies.set("refreshToken", response.data.refreshToken, { expires: 7 });
+    Cookies.set("token", response.data.token, COOKIE_OPTIONS);
+    Cookies.set("refreshToken", response.data.refreshToken, COOKIE_OPTIONS);
 
     // Set user state
     setUser(response.data.user);
   };
 
-  const register = async (
-    name: string,
-    email: string,
-    password: string,
-    role: User["role"]
-  ) => {
-    // authApi.register expects (email, name, password, role) so map
-    // the values accordingly when calling the lower-level API.
-    const response = await authApi.register(email, name, password, role);
+  const register = async (name: string, email: string, password: string) => {
+    // Only used for first-time owner setup; the server assigns the OWNER role.
+    const response = await authApi.register(email, name, password);
 
     // Store tokens in cookies
-    Cookies.set("token", response.data.token, { expires: 7 });
-    Cookies.set("refreshToken", response.data.refreshToken, { expires: 7 });
+    Cookies.set("token", response.data.token, COOKIE_OPTIONS);
+    Cookies.set("refreshToken", response.data.refreshToken, COOKIE_OPTIONS);
 
     // Set user state
     setUser(response.data.user);

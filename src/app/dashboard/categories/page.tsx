@@ -4,8 +4,12 @@
 import { useState, useEffect } from "react";
 import { categoriesApi } from "@/lib/api";
 import { Plus, Edit, Trash2, X, Folder } from "lucide-react";
+import { useToast } from "@/components/ui/Toast";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 export default function CategoriesPage() {
+  const toast = useToast();
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -23,6 +27,7 @@ export default function CategoriesPage() {
       setCategories(response.data.categories);
     } catch (error) {
       console.error("Failed to load categories:", error);
+      toast.error("Failed to load categories");
     } finally {
       setIsLoading(false);
     }
@@ -35,21 +40,24 @@ export default function CategoriesPage() {
 
   const handleDelete = async (category: any) => {
     if (category._count.products > 0) {
-      alert(
+      toast.error(
         `Cannot delete "${category.name}" - it has ${category._count.products} products`
       );
       return;
     }
+    setDeleteTarget(category);
+  };
 
-    if (!confirm(`Are you sure you want to delete "${category.name}"?`)) {
-      return;
-    }
-
+  const confirmDelete = async () => {
+    const category = deleteTarget;
+    setDeleteTarget(null);
+    if (!category) return;
     try {
       await categoriesApi.delete(category.id);
+      toast.success(`"${category.name}" deleted`);
       loadCategories();
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to delete category");
+      toast.error(error.response?.data?.message || "Failed to delete category");
     }
   };
 
@@ -62,6 +70,14 @@ export default function CategoriesPage() {
   }
 
   return (
+    <>
+    <ConfirmDialog
+      open={!!deleteTarget}
+      title="Delete category?"
+      message={`Are you sure you want to delete "${deleteTarget?.name}"?`}
+      onConfirm={confirmDelete}
+      onCancel={() => setDeleteTarget(null)}
+    />
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -169,6 +185,7 @@ export default function CategoriesPage() {
         />
       )}
     </div>
+    </>
   );
 }
 
@@ -211,7 +228,7 @@ function CategoryModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg max-w-md w-full">
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <h2 className="text-xl font-semibold text-gray-900">

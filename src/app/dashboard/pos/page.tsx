@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
 import { productsApi, categoriesApi, salesApi } from "@/lib/api";
 import { Product } from "@/types";
+import { useToast } from "@/components/ui/Toast";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import PrintReceiptModal from "@/components/PrintReceiptModal";
 import {
@@ -23,6 +25,7 @@ interface CartItem {
 }
 
 export default function POSPage() {
+  const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -48,33 +51,63 @@ export default function POSPage() {
   const [showSuccess, setShowSuccess] = useState(false);
   const [lastSale, setLastSale] = useState<any>(null);
 
+  // Catalog is searched on the server and loaded in pages ("Load more")
+  const PAGE_SIZE = 40;
+  const [productPage, setProductPage] = useState(1);
+  const [productTotal, setProductTotal] = useState(0);
+  const [isFetching, setIsFetching] = useState(false);
+  const debouncedSearch = useDebounce(searchQuery);
+  const requestId = useRef(0);
+
   useEffect(() => {
-    loadData();
+    categoriesApi
+      .getAll()
+      .then((res) => setCategories(res.data.categories))
+      .catch(() => toast.error("Could not load categories"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadData = async () => {
-    try {
-      const [productsRes, categoriesRes] = await Promise.all([
-        productsApi.getAll({ isActive: true }),
-        categoriesApi.getAll(),
-      ]);
-      setProducts(productsRes.data.products);
-      setCategories(categoriesRes.data.categories);
-    } catch (error) {
-      console.error("Failed to load data:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const fetchProducts = useCallback(
+    async (pageToLoad: number) => {
+      const id = ++requestId.current; // ignore out-of-order responses
+      setIsFetching(true);
+      try {
+        const res = await productsApi.getAll({
+          isActive: true,
+          page: pageToLoad,
+          limit: PAGE_SIZE,
+          search: debouncedSearch.trim() || undefined,
+          categoryId: selectedCategory || undefined,
+        });
+        if (id !== requestId.current) return;
+        setProducts((prev) =>
+          pageToLoad === 1 ? res.data.products : [...prev, ...res.data.products]
+        );
+        setProductPage(pageToLoad);
+        setProductTotal(res.data.pagination.total);
+      } catch (error) {
+        if (id !== requestId.current) return;
+        console.error("Failed to load products:", error);
+        toast.error("Could not load products. Check your connection.");
+      } finally {
+        if (id === requestId.current) {
+          setIsFetching(false);
+          setIsLoading(false);
+        }
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [debouncedSearch, selectedCategory]
+  );
 
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch =
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.sku.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory =
-      !selectedCategory || product.category.id === selectedCategory;
-    return matchesSearch && matchesCategory;
-  });
+  // New search/category => start again from page 1
+  useEffect(() => {
+    fetchProducts(1);
+  }, [fetchProducts]);
+
+  const loadData = () => fetchProducts(1);
+  const filteredProducts = products;
+  const hasMore = products.length < productTotal;
 
   const addToCart = (product: Product) => {
     const existingItem = cart.find((item) => item.product.id === product.id);
@@ -90,7 +123,7 @@ export default function POSPage() {
           )
         );
       } else {
-        alert(`Only ${product.quantity} units available in stock`);
+        toast.error(`Only ${product.quantity} units available in stock`);
       }
     } else {
       // Add new item
@@ -105,7 +138,7 @@ export default function POSPage() {
       const response = await productsApi.searchByBarcode(barcode);
       addToCart(response.data.product);
     } catch (error) {
-      alert("Product not found");
+      toast.error("Product not found");
     }
   };
 
@@ -119,7 +152,7 @@ export default function POSPage() {
     }
 
     if (newQuantity > item.product.quantity) {
-      alert(`Only ${item.product.quantity} units available`);
+      toast.error(`Only ${item.product.quantity} units available`);
       return;
     }
 
@@ -156,12 +189,12 @@ export default function POSPage() {
 
   const handleCheckout = async () => {
     if (cart.length === 0) {
-      alert("Cart is empty");
+      toast.error("Cart is empty");
       return;
     }
 
     if (total <= 0) {
-      alert("Total must be greater than 0");
+      toast.error("Total must be greater than 0");
       return;
     }
 
@@ -190,7 +223,7 @@ export default function POSPage() {
       // Reload products to update stock
       await loadData();
     } catch (error: any) {
-      alert(error.response?.data?.message || "Failed to complete sale");
+      toast.error(error.response?.data?.message || "Failed to complete sale");
     } finally {
       setIsProcessing(false);
     }
@@ -216,7 +249,7 @@ export default function POSPage() {
     <div className="h-full">
       {/* Success Modal */}
       {showSuccess && lastSale && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-8 max-w-md w-full mx-4">
             <div className="text-center">
               <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100 mb-4">
@@ -232,9 +265,11 @@ export default function POSPage() {
                 <p className="text-3xl font-bold text-gray-900">
                   {formatCurrency(Number(lastSale.total))}
                 </p>
-                <p className="text-sm text-gray-500 mt-1">
-                  Profit: {formatCurrency(Number(lastSale.totalProfit))}
-                </p>
+                {lastSale.totalProfit !== undefined && (
+                  <p className="text-sm text-gray-500 mt-1">
+                    Profit: {formatCurrency(Number(lastSale.totalProfit))}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -363,9 +398,23 @@ export default function POSPage() {
               ))}
             </div>
 
-            {filteredProducts.length === 0 && (
+            {filteredProducts.length === 0 && !isFetching && (
               <div className="text-center py-12">
                 <p className="text-gray-500">No products found</p>
+              </div>
+            )}
+
+            {hasMore && (
+              <div className="text-center pt-4">
+                <button
+                  onClick={() => fetchProducts(productPage + 1)}
+                  disabled={isFetching}
+                  className="px-6 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  {isFetching
+                    ? "Loading..."
+                    : `Load more (${productTotal - products.length} remaining)`}
+                </button>
               </div>
             )}
           </div>

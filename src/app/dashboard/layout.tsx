@@ -2,7 +2,7 @@
 
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter, usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   LayoutDashboard,
@@ -13,7 +13,12 @@ import {
   Store,
   PackageOpen,
   Folder,
+  Users,
+  Settings,
+  Menu,
+  X,
 } from "lucide-react";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 export default function DashboardLayout({
   children,
@@ -23,6 +28,14 @@ export default function DashboardLayout({
   const { user, isLoading, isAuthenticated, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Cashiers (TECHNICIAN) have no dashboard home: send them to the POS
+  useEffect(() => {
+    if (!isLoading && user && user.role === "TECHNICIAN" && pathname === "/dashboard") {
+      router.replace("/dashboard/pos");
+    }
+  }, [isLoading, user, pathname, router]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -50,14 +63,24 @@ export default function DashboardLayout({
     router.push("/login");
   };
 
+  const role = user?.role;
+  const isManagement = role === "OWNER" || role === "MANAGER";
+
   const navItems = [
-    { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-    { href: "/dashboard/pos", icon: ShoppingCart, label: "POS" },
-    { href: "/dashboard/products", icon: Package, label: "Products" },
-    { href: "/dashboard/categories", icon: Folder, label: "Categories" },
-    { href: "/dashboard/sales", icon: BarChart3, label: "Sales" },
-    { href: "/dashboard/stock", icon: PackageOpen, label: "Stock Logs" },
-  ];
+    { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard", show: isManagement },
+    { href: "/dashboard/pos", icon: ShoppingCart, label: "POS", show: true },
+    { href: "/dashboard/products", icon: Package, label: "Products", show: true },
+    { href: "/dashboard/categories", icon: Folder, label: "Categories", show: isManagement },
+    { href: "/dashboard/sales", icon: BarChart3, label: "Sales", show: isManagement },
+    { href: "/dashboard/stock", icon: PackageOpen, label: "Stock Logs", show: isManagement },
+    { href: "/dashboard/team", icon: Users, label: "Team", show: role === "OWNER" },
+    { href: "/dashboard/settings", icon: Settings, label: "Settings", show: role === "OWNER" },
+  ].filter((item) => item.show);
+
+  // Cashiers (TECHNICIAN) have no dashboard home: they work from the POS
+  if (!isManagement && pathname === "/dashboard") {
+    return null;
+  }
 
   const isActive = (href: string) => {
     if (href === "/dashboard") {
@@ -68,8 +91,38 @@ export default function DashboardLayout({
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {/* Mobile top bar */}
+      <div className="lg:hidden fixed top-0 inset-x-0 z-30 flex items-center justify-between bg-white border-b border-gray-200 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Store className="h-6 w-6 text-blue-600" />
+          <span className="font-bold text-gray-900">StockFlow</span>
+        </div>
+        <button onClick={() => setMenuOpen(true)} aria-label="Open menu">
+          <Menu className="h-6 w-6 text-gray-700" />
+        </button>
+      </div>
+
+      {menuOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-black/50"
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
-      <div className="fixed inset-y-0 left-0 w-64 bg-white border-r border-gray-200">
+      <div
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transition-transform lg:translate-x-0 ${
+          menuOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <button
+          onClick={() => setMenuOpen(false)}
+          aria-label="Close menu"
+          className="lg:hidden absolute top-4 right-4"
+        >
+          <X className="h-5 w-5 text-gray-500" />
+        </button>
         <div className="flex flex-col h-full">
           {/* Logo */}
           <div className="flex items-center gap-2 px-6 py-4 border-b border-gray-200">
@@ -96,6 +149,7 @@ export default function DashboardLayout({
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => setMenuOpen(false)}
                   className={`flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${
                     active
                       ? "bg-blue-50 text-blue-700"
@@ -123,8 +177,10 @@ export default function DashboardLayout({
       </div>
 
       {/* Main Content */}
-      <div className="ml-64">
-        <main className="p-8">{children}</main>
+      <div className="lg:ml-64">
+        <main className="p-4 pt-20 lg:p-8">
+          <ErrorBoundary>{children}</ErrorBoundary>
+        </main>
       </div>
     </div>
   );
