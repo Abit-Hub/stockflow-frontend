@@ -1,9 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
+import Pagination from "@/components/ui/Pagination";
 import { salesApi } from "@/lib/api";
 import PrintReceiptModal from "@/components/PrintReceiptModal";
+import { useToast } from "@/components/ui/Toast";
+import { getApiError } from "@/lib/utils";
 import {
   Search,
   Printer,
@@ -17,6 +21,9 @@ import {
 import { format } from "date-fns";
 
 export default function SalesPage() {
+  const toast = useToast();
+  const [statusFilter, setStatusFilter] = useState<"active" | "void" | "all">("active");
+  const [dataVersion, setDataVersion] = useState(0); // bump to refresh summary after a void
   const [sales, setSales] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedSale, setSelectedSale] = useState<any>(null);
@@ -33,55 +40,68 @@ export default function SalesPage() {
   // Summary
   const [summary, setSummary] = useState<any>(null);
 
+  const PAGE_SIZE = 20;
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [isFetching, setIsFetching] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const debouncedSearch = useDebounce(searchQuery);
+  const requestId = useRef(0);
+
+  const loadSales = useCallback(async () => {
+    const id = ++requestId.current; // ignore out-of-order responses
+    setIsFetching(true);
+    setLoadError("");
+    try {
+      const response = await salesApi.getAll({
+        page,
+        limit: PAGE_SIZE,
+        search: debouncedSearch.trim() || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        paymentMethod: paymentMethodFilter || undefined,
+        status: statusFilter,
+      });
+      if (id !== requestId.current) return;
+      setSales(response.data.sales);
+      setTotal(response.data.pagination.total);
+    } catch (error) {
+      if (id !== requestId.current) return;
+      console.error("Failed to load sales:", error);
+      setLoadError("Could not load sales. Check your connection and try again.");
+    } finally {
+      if (id === requestId.current) {
+        setIsFetching(false);
+        setIsLoading(false);
+      }
+    }
+  }, [page, debouncedSearch, startDate, endDate, paymentMethodFilter, statusFilter]);
+
   useEffect(() => {
     loadSales();
-    loadSummary();
-  }, []);
+  }, [loadSales]);
 
-  const loadSales = async () => {
-    setIsLoading(true);
-    try {
-      const params: any = {};
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-      if (paymentMethodFilter) params.paymentMethod = paymentMethodFilter;
+  // The summary follows the date range only
+  useEffect(() => {
+    salesApi
+      .getSummary({ startDate: startDate || undefined, endDate: endDate || undefined })
+      .then((response) => setSummary(response.data))
+      .catch((error) => console.error("Failed to load summary:", error));
+  }, [startDate, endDate, dataVersion]);
 
-      const response = await salesApi.getAll(params);
-      setSales(response.data.sales);
-    } catch (error) {
-      console.error("Failed to load sales:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loadSummary = async () => {
-    try {
-      const params: any = {};
-      if (startDate) params.startDate = startDate;
-      if (endDate) params.endDate = endDate;
-
-      const response = await salesApi.getSummary(params);
-      setSummary(response.data);
-    } catch (error) {
-      console.error("Failed to load summary:", error);
-    }
-  };
-
-  const handleApplyFilters = () => {
-    loadSales();
-    loadSummary();
+  // Any filter change goes back to the first page
+  const changeFilter = (apply: () => void) => {
+    apply();
+    setPage(1);
   };
 
   const handleClearFilters = () => {
     setStartDate("");
     setEndDate("");
     setPaymentMethodFilter("");
+    setStatusFilter("active");
     setSearchQuery("");
-    setTimeout(() => {
-      loadSales();
-      loadSummary();
-    }, 0);
+    setPage(1);
   };
 
   const handleViewDetails = async (saleId: string) => {
@@ -94,13 +114,7 @@ export default function SalesPage() {
     }
   };
 
-  const filteredSales = sales.filter((sale) => {
-    const matchesSearch =
-      sale.invoiceNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (sale.customerName &&
-        sale.customerName.toLowerCase().includes(searchQuery.toLowerCase()));
-    return matchesSearch;
-  });
+  const filteredSales = sales;
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("en-NG", {
@@ -178,14 +192,14 @@ export default function SalesPage() {
       {/* Filters */}
       <div className="bg-white p-4 rounded-lg border border-gray-200">
         <div className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
                 placeholder="Search by invoice or customer..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => changeFilter(() => setSearchQuery(e.target.value))}
                 className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -194,7 +208,7 @@ export default function SalesPage() {
               <input
                 type="date"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => changeFilter(() => setStartDate(e.target.value))}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Start date"
               />
@@ -204,7 +218,7 @@ export default function SalesPage() {
               <input
                 type="date"
                 value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
+                onChange={(e) => changeFilter(() => setEndDate(e.target.value))}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="End date"
               />
@@ -213,7 +227,7 @@ export default function SalesPage() {
             <div>
               <select
                 value={paymentMethodFilter}
-                onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                onChange={(e) => changeFilter(() => setPaymentMethodFilter(e.target.value))}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">All Payment Methods</option>
@@ -222,15 +236,22 @@ export default function SalesPage() {
                 <option value="POS">POS</option>
               </select>
             </div>
+
+            <div>
+              <select
+                value={statusFilter}
+                onChange={(e) => changeFilter(() => setStatusFilter(e.target.value as "active" | "void" | "all"))}
+                aria-label="Sale status"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="active">Completed sales</option>
+                <option value="void">Voided sales</option>
+                <option value="all">All sales</option>
+              </select>
+            </div>
           </div>
 
           <div className="flex gap-2">
-            <button
-              onClick={handleApplyFilters}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-            >
-              Apply Filters
-            </button>
             <button
               onClick={handleClearFilters}
               className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium"
@@ -241,9 +262,16 @@ export default function SalesPage() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-600">
+          {loadError}{" "}
+          <button className="underline" onClick={loadSales}>Retry</button>
+        </div>
+      )}
+
       {/* Sales Table */}
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <table className="w-full">
+      <div className={`bg-white rounded-lg border border-gray-200 overflow-x-auto transition-opacity ${isFetching ? "opacity-60" : ""}`}>
+        <table className="w-full min-w-[720px]">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
@@ -330,12 +358,20 @@ export default function SalesPage() {
           </tbody>
         </table>
 
-        {filteredSales.length === 0 && (
+        {filteredSales.length === 0 && !isFetching && (
           <div className="text-center py-12">
             <DollarSign className="h-12 w-12 text-gray-300 mx-auto mb-2" />
             <p className="text-gray-500">No sales found</p>
           </div>
         )}
+
+        <Pagination
+          page={page}
+          limit={PAGE_SIZE}
+          total={total}
+          disabled={isFetching}
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Sale Details Modal */}
@@ -351,6 +387,20 @@ export default function SalesPage() {
           onPrint={(sale: any) => {
             setPrintSale(sale);
             setShowPrintModal(true);
+          }}
+          onVoid={async (id: string, reason: string) => {
+            try {
+              await salesApi.void(id, reason);
+              toast.success("Sale voided and stock restored");
+              setShowDetailsModal(false);
+              setSelectedSale(null);
+              setDataVersion((v) => v + 1);
+              await loadSales();
+              return true;
+            } catch (err) {
+              toast.error(getApiError(err));
+              return false;
+            }
           }}
         />
       )}
@@ -375,15 +425,28 @@ function SaleDetailsModal({
   formatCurrency,
   formatDate,
   onPrint,
+  onVoid,
 }: {
   sale: any;
   onClose: () => void;
   formatCurrency: (amount: number) => string;
   formatDate: (date: string) => string;
   onPrint: (sale: any) => void;
+  onVoid: (id: string, reason: string) => Promise<boolean>;
 }) {
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const reasonValid = reason.trim().length >= 5;
+
+  const submitVoid = async () => {
+    if (!reasonValid) return;
+    setSubmitting(true);
+    const ok = await onVoid(sale.id, reason.trim());
+    if (!ok) setSubmitting(false); // on success the modal closes
+  };
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div>
@@ -536,6 +599,51 @@ function SaleDetailsModal({
               </p>
             </div>
           )}
+          {/* Void */}
+          {!sale.isVoid && !voiding && (
+            <button
+              onClick={() => setVoiding(true)}
+              className="w-full px-4 py-2 border border-red-300 text-red-600 rounded-lg hover:bg-red-50 text-sm font-medium"
+            >
+              Void this sale
+            </button>
+          )}
+          {voiding && (
+            <div className="border border-red-200 bg-red-50 rounded-lg p-4 space-y-3">
+              <p className="text-sm text-red-800">
+                Voiding cancels this sale and puts every item back in stock. This cannot be undone.
+              </p>
+              <label htmlFor="void-reason" className="block text-sm font-medium text-gray-700">
+                Reason (at least 5 characters)
+              </label>
+              <textarea
+                id="void-reason"
+                rows={2}
+                maxLength={200}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500"
+                placeholder="e.g. Customer returned goods / wrong item scanned"
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={submitVoid}
+                  disabled={!reasonValid || submitting}
+                  className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 disabled:bg-gray-400 text-sm font-medium"
+                >
+                  {submitting ? "Voiding..." : "Confirm void"}
+                </button>
+                <button
+                  onClick={() => { setVoiding(false); setReason(""); }}
+                  disabled={submitting}
+                  className="px-4 py-2 border border-gray-300 rounded-md text-sm"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Actions */}
           <div className="flex gap-3 pt-4">
             <button

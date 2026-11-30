@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
+import Pagination from "@/components/ui/Pagination";
 import { stockApi } from "@/lib/api";
-import { Package, TrendingUp, TrendingDown, Edit } from "lucide-react";
+import { Package, TrendingUp, TrendingDown, Edit, Search } from "lucide-react";
 import { format } from "date-fns";
 
 export default function StockPage() {
@@ -11,28 +13,48 @@ export default function StockPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState("");
 
+  const PAGE_SIZE = 50;
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [isFetching, setIsFetching] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebounce(searchQuery);
+  const requestId = useRef(0);
+
+  const loadLogs = useCallback(async () => {
+    const id = ++requestId.current; // ignore out-of-order responses
+    setIsFetching(true);
+    setLoadError("");
+    try {
+      const response = await stockApi.getLogs({
+        page,
+        limit: PAGE_SIZE,
+        type: typeFilter || undefined,
+        search: debouncedSearch.trim() || undefined,
+      });
+      if (id !== requestId.current) return;
+      setLogs(response.data.logs);
+      setTotal(response.data.pagination.total);
+    } catch (error) {
+      if (id !== requestId.current) return;
+      console.error("Failed to load stock logs:", error);
+      setLoadError("Could not load stock movements. Check your connection and try again.");
+    } finally {
+      if (id === requestId.current) {
+        setIsFetching(false);
+        setIsLoading(false);
+      }
+    }
+  }, [page, typeFilter, debouncedSearch]);
+
   useEffect(() => {
     loadLogs();
-  }, []);
-
-  const loadLogs = async () => {
-    setIsLoading(true);
-    try {
-      const params: any = { limit: 50 };
-      if (typeFilter) params.type = typeFilter;
-
-      const response = await stockApi.getLogs(params);
-      setLogs(response.data.logs);
-    } catch (error) {
-      console.error("Failed to load stock logs:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  }, [loadLogs]);
 
   const handleFilterChange = (type: string) => {
     setTypeFilter(type);
-    setTimeout(() => loadLogs(), 0);
+    setPage(1);
   };
 
   const formatDate = (dateString: string) => {
@@ -82,8 +104,21 @@ export default function StockPage() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white p-4 rounded-lg border border-gray-200">
-        <div className="flex gap-2">
+      <div className="bg-white p-4 rounded-lg border border-gray-200 space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+          <input
+            type="text"
+            placeholder="Search by product, SKU or reason..."
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
+            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <div className="flex gap-2 flex-wrap">
           <button
             onClick={() => handleFilterChange("")}
             className={`px-4 py-2 rounded-lg text-sm font-medium ${
@@ -127,9 +162,16 @@ export default function StockPage() {
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-600">
+          {loadError}{" "}
+          <button className="underline" onClick={loadLogs}>Retry</button>
+        </div>
+      )}
+
       {/* Logs Table */}
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <table className="w-full">
+      <div className={`bg-white rounded-lg border border-gray-200 overflow-x-auto transition-opacity ${isFetching ? "opacity-60" : ""}`}>
+        <table className="w-full min-w-[720px]">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
@@ -212,12 +254,20 @@ export default function StockPage() {
           </tbody>
         </table>
 
-        {logs.length === 0 && (
+        {logs.length === 0 && !isFetching && (
           <div className="text-center py-12">
             <Package className="h-12 w-12 text-gray-300 mx-auto mb-2" />
             <p className="text-gray-500">No stock movements found</p>
           </div>
         )}
+
+        <Pagination
+          page={page}
+          limit={PAGE_SIZE}
+          total={total}
+          disabled={isFetching}
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

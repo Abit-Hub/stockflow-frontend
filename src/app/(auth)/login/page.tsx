@@ -1,33 +1,41 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import { Store } from "lucide-react";
+import { useState } from "react";
+import { getApiError } from "@/lib/utils";
+
+const LoginSchema = z.object({
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(1, 'Password is required'),
+});
+type LoginForm = z.infer<typeof LoginSchema>;
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-
+  const [apiError, setApiError] = useState("");
   const { login } = useAuth();
   const router = useRouter();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setIsLoading(true);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginForm>({
+    resolver: zodResolver(LoginSchema),
+  });
 
+  const onSubmit = async (values: LoginForm) => {
+    setApiError("");
     try {
-      await login(email, password);
+      await login(values.email, values.password);
       router.push("/dashboard");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Invalid email or password");
-    } finally {
-      setIsLoading(false);
+    } catch (err) {
+      setApiError(getApiError(err));
     }
   };
 
@@ -43,15 +51,15 @@ export default function LoginPage() {
         Sign in to your account
       </h2>
 
-      {/* Error Message */}
-      {error && (
+      {/* API Error Message */}
+      {apiError && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-          <p className="text-sm text-red-600">{error}</p>
+          <p className="text-sm text-red-600">{apiError}</p>
         </div>
       )}
 
       {/* Login Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
           <label
             htmlFor="email"
@@ -62,12 +70,13 @@ export default function LoginPage() {
           <input
             id="email"
             type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
+            {...register("email")}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="owner@shop.com"
           />
+          {errors.email && (
+            <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>
+          )}
         </div>
 
         <div>
@@ -80,20 +89,21 @@ export default function LoginPage() {
           <input
             id="password"
             type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
+            {...register("password")}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="••••••••"
           />
+          {errors.password && (
+            <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>
+          )}
         </div>
 
         <button
           type="submit"
-          disabled={isLoading}
+          disabled={isSubmitting}
           className="w-full py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
         >
-          {isLoading ? "Signing in..." : "Sign in"}
+          {isSubmitting ? "Signing in..." : "Sign in"}
         </button>
       </form>
 
@@ -107,15 +117,6 @@ export default function LoginPage() {
           Register here
         </Link>
       </p>
-
-      {/* Demo Credentials */}
-      <div className="mt-6 p-3 bg-gray-50 border border-gray-200 rounded-md">
-        <p className="text-xs font-medium text-gray-700 mb-1">
-          Demo Credentials:
-        </p>
-        <p className="text-xs text-gray-600">Email: owner1@shop.com</p>
-        <p className="text-xs text-gray-600">Password: Password@123</p>
-      </div>
     </div>
   );
 }

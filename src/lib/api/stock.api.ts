@@ -1,53 +1,43 @@
 import { apiClient } from './client';
+import { ApiResponse, PaginationMeta, StockLog } from '@/types';
 
 export const stockApi = {
-  /**
-   * Adjust stock
-   */
   adjust: async (adjustmentData: {
     productId: string;
     quantity: number;
     type: 'IN' | 'OUT' | 'ADJUSTMENT';
     reason: string;
     notes?: string;
-  }) => {
-    const { data } = await apiClient.post('/stock/adjust', adjustmentData);
+  }): Promise<ApiResponse<{ log: StockLog }>> => {
+    const { data } = await apiClient.post<ApiResponse<{ log: StockLog }>>('/stock/adjust', adjustmentData);
     return data;
   },
 
-  /**
-   * Restock product
-   */
   restock: async (restockData: {
     productId: string;
     quantity: number;
     costPrice?: number;
     notes?: string;
-  }) => {
-    const { data } = await apiClient.post('/stock/restock', restockData);
+  }): Promise<ApiResponse<{ log: StockLog }>> => {
+    const { data } = await apiClient.post<ApiResponse<{ log: StockLog }>>('/stock/restock', restockData);
     return data;
   },
 
-  /**
-   * Get stock logs
-   */
   getLogs: async (params?: {
     productId?: string;
     startDate?: string;
     endDate?: string;
     type?: string;
+    search?: string;
     page?: number;
     limit?: number;
-  }) => {
-    const { data } = await apiClient.get('/stock/logs', { params });
+  }): Promise<ApiResponse<{ logs: StockLog[]; pagination: PaginationMeta }>> => {
+    const { data } = await apiClient.get<ApiResponse<{ logs: StockLog[]; pagination: PaginationMeta }>>('/stock/logs', { params });
     return data;
   },
 
-  /**
-   * Get product stock history
-   */
-  getProductHistory: async (productId: string) => {
-    const { data } = await apiClient.get(`/stock/logs/${productId}`);
+  getProductHistory: async (productId: string): Promise<ApiResponse<{ logs: StockLog[] }>> => {
+    const { data } = await apiClient.get<ApiResponse<{ logs: StockLog[] }>>(`/stock/logs/${productId}`);
     return data;
   },
 };

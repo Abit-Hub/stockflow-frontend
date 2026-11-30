@@ -21,7 +21,7 @@ export const authApi = {
     email: string,
     name: string,
     password: string,
-    role: 'OWNER' | 'MANAGER' | 'TECHNICIAN'
+    role?: 'OWNER' | 'MANAGER' | 'TECHNICIAN'
   ): Promise<AuthResponse> => {
     const { data } = await apiClient.post<AuthResponse>('/auth/register', {
       email,
@@ -30,6 +30,14 @@ export const authApi = {
       role
     });
     return data;
+  },
+
+  /**
+   * True until the first (owner) account has been created
+   */
+  getSetupStatus: async (): Promise<boolean> => {
+    const { data } = await apiClient.get<{ data: { needsSetup: boolean } }>('/auth/setup-status');
+    return data.data.needsSetup;
   },
 
   /**

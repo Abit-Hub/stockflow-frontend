@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { useReactToPrint } from "react-to-print";
 import jsPDF from "jspdf";
 import Receipt from "./Receipt";
-import { X, Printer, Download } from "lucide-react";
+import { X, Printer } from "lucide-react";
+import { useToast } from "@/components/ui/Toast";
 
 interface PrintReceiptModalProps {
   sale: any;
@@ -16,6 +17,7 @@ export default function PrintReceiptModal({
   sale,
   onClose,
 }: PrintReceiptModalProps) {
+  const toast = useToast();
   const receiptRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = useReactToPrint({
@@ -45,7 +47,7 @@ export default function PrintReceiptModal({
 
       const copyComputedStyles = (source: HTMLElement, target: HTMLElement) => {
         const style = window.getComputedStyle(
-          source as HTMLElement
+          source as HTMLElement,
         ) as CSSStyleDeclaration;
 
         // Curated list of properties that matter for visual fidelity of a
@@ -98,10 +100,10 @@ export default function PrintReceiptModal({
       // Walk the tree and copy computed styles from the original to the clone
       const walkAndInline = (srcRoot: HTMLElement, dstRoot: HTMLElement) => {
         const srcNodes = srcRoot.querySelectorAll(
-          "*"
+          "*",
         ) as NodeListOf<HTMLElement>;
         const dstNodes = dstRoot.querySelectorAll(
-          "*"
+          "*",
         ) as NodeListOf<HTMLElement>;
 
         copyComputedStyles(srcRoot, dstRoot);
@@ -150,8 +152,8 @@ export default function PrintReceiptModal({
       }
     } catch (err) {
       console.error("Failed to generate PDF:", err);
-      alert(
-        "Failed to generate PDF: " + (err as any)?.message || "Unknown error"
+      toast.error(
+        "Failed to generate PDF: " + (err as any)?.message || "Unknown error",
       );
     } finally {
       setIsDownloading(false);
@@ -159,7 +161,7 @@ export default function PrintReceiptModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <h2 className="text-xl font-semibold text-gray-900">Receipt</h2>
@@ -184,7 +186,7 @@ export default function PrintReceiptModal({
           <button
             onClick={() => {
               if (!sale) {
-                alert("No sale data available to print.");
+                toast.error("No sale data available to print.");
                 return;
               }
 
@@ -193,7 +195,7 @@ export default function PrintReceiptModal({
                 // use a tiny delay to allow the DOM to finish painting in edge cases
                 setTimeout(() => {
                   if (!receiptRef.current) {
-                    alert("Receipt is not ready for printing yet.");
+                    toast.error("Receipt is not ready for printing yet.");
                     return;
                   }
 
@@ -205,7 +207,7 @@ export default function PrintReceiptModal({
                     handlePrint(() => receiptRef.current);
                   } catch (err: any) {
                     console.error("Print failed:", err);
-                    alert("Print failed: " + (err?.message || "Unknown error"));
+                    toast.error("Print failed: " + (err?.message || "Unknown error"));
                   }
                 }, 50);
 
@@ -216,7 +218,7 @@ export default function PrintReceiptModal({
                 handlePrint(() => receiptRef.current);
               } catch (err: any) {
                 console.error("Print failed:", err);
-                alert("Print failed: " + (err?.message || "Unknown error"));
+                toast.error("Print failed: " + (err?.message || "Unknown error"));
               }
             }}
             className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
@@ -224,7 +226,7 @@ export default function PrintReceiptModal({
             <Printer className="h-5 w-5" />
             Print Receipt
           </button>
-          <button
+          {/* <button
             onClick={handleDownloadPDF}
             disabled={isDownloading}
             className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-medium ${
@@ -235,7 +237,7 @@ export default function PrintReceiptModal({
           >
             <Download className="h-5 w-5" />
             {isDownloading ? "Preparing PDF..." : "Download PDF"}
-          </button>
+          </button> */}
           <button
             onClick={onClose}
             className="px-4 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium"

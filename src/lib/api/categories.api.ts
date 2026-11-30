@@ -1,57 +1,32 @@
 import { apiClient } from './client';
-
-interface Category {
-  id: string;
-  name: string;
-  code: string;
-  createdAt: string;
-  updatedAt: string;
-  _count?: {
-    products: number;
-  };
-}
+import { ApiResponse, Category } from '@/types';
 
 export const categoriesApi = {
-  /**
-   * Get all categories
-   */
-  getAll: async (): Promise<{ success: boolean; data: { categories: Category[] } }> => {
-    const { data } = await apiClient.get('/categories');
+  getAll: async (): Promise<ApiResponse<{ categories: Category[] }>> => {
+    const { data } = await apiClient.get<ApiResponse<{ categories: Category[] }>>('/categories');
     return data;
   },
 
-  /**
-   * Get category by ID
-   */
-  getById: async (id: string): Promise<{ success: boolean; data: { category: Category } }> => {
-    const { data } = await apiClient.get(`/categories/${id}`);
+  getById: async (id: string): Promise<ApiResponse<{ category: Category }>> => {
+    const { data } = await apiClient.get<ApiResponse<{ category: Category }>>(`/categories/${id}`);
     return data;
   },
 
-  /**
-   * Create category
-   */
-  create: async (categoryData: { name: string; code: string }): Promise<{ success: boolean; data: { category: Category } }> => {
-    const { data } = await apiClient.post('/categories', categoryData);
+  create: async (categoryData: { name: string; code: string }): Promise<ApiResponse<{ category: Category }>> => {
+    const { data } = await apiClient.post<ApiResponse<{ category: Category }>>('/categories', categoryData);
     return data;
   },
 
-  /**
-   * Update category
-   */
   update: async (
     id: string,
     categoryData: { name?: string; code?: string }
-  ): Promise<{ success: boolean; data: { category: Category } }> => {
-    const { data } = await apiClient.put(`/categories/${id}`, categoryData);
+  ): Promise<ApiResponse<{ category: Category }>> => {
+    const { data } = await apiClient.put<ApiResponse<{ category: Category }>>(`/categories/${id}`, categoryData);
     return data;
   },
 
-  /**
-   * Delete category
-   */
-  delete: async (id: string): Promise<{ success: boolean; message: string }> => {
-    const { data } = await apiClient.delete(`/categories/${id}`);
+  delete: async (id: string): Promise<ApiResponse<{ message: string }>> => {
+    const { data } = await apiClient.delete<ApiResponse<{ message: string }>>(`/categories/${id}`);
     return data;
   },
 };

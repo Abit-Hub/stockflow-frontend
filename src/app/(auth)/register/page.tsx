@@ -1,68 +1,53 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
 import { Store } from "lucide-react";
-import { User } from "@/types";
+import { useEffect, useState } from "react";
+import { getApiError } from "@/lib/utils";
+import { authApi } from "@/lib/api";
+
+const RegisterSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters'),
+  email: z.string().email('Invalid email'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
+  confirmPassword: z.string(),
+}).refine(d => d.password === d.confirmPassword, {
+  message: 'Passwords do not match',
+  path: ['confirmPassword'],
+});
+type RegisterForm = z.infer<typeof RegisterSchema>;
 
 export default function RegisterPage() {
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-    role: "",
-  });
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-
-  const { register } = useAuth();
+  const [apiError, setApiError] = useState("");
+  const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
+  const { register: registerUser } = useAuth();
   const router = useRouter();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterForm>({
+    resolver: zodResolver(RegisterSchema),
+  });
 
-    // Validate passwords match
-    if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
+  useEffect(() => {
+    authApi.getSetupStatus().then(setNeedsSetup).catch(() => setNeedsSetup(true));
+  }, []);
 
-    // Validate password length
-    if (formData.password.length < 6) {
-      setError("Password must be at least 6 characters");
-      return;
-    }
-
-    setIsLoading(true);
-
+  const onSubmit = async (values: RegisterForm) => {
+    setApiError("");
     try {
-      // Register then auto-login
-      await register(
-        formData.name,
-        formData.email,
-        formData.password,
-        formData.role as User["role"]
-      );
+      await registerUser(values.name, values.email, values.password);
       router.push("/dashboard");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Registration failed");
-    } finally {
-      setIsLoading(false);
+    } catch (err) {
+      setApiError(getApiError(err));
     }
-  };
-
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
   };
 
   return (
@@ -73,19 +58,37 @@ export default function RegisterPage() {
         <h1 className="text-2xl font-bold text-gray-900">StockFlow</h1>
       </div>
 
-      <h2 className="text-xl font-semibold text-gray-900 text-center mb-6">
-        Create your account
+      {needsSetup === false ? (
+        <div className="text-center">
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">Registration is closed</h2>
+          <p className="text-sm text-gray-600">
+            This shop is already set up. Ask the owner to create an account for you under
+            Team, then sign in.
+          </p>
+          <Link href="/login" className="mt-6 inline-block text-blue-600 hover:text-blue-700 font-medium">
+            Go to sign in
+          </Link>
+        </div>
+      ) : needsSetup === null ? (
+        <p className="text-center text-sm text-gray-500">Checking setup...</p>
+      ) : (
+      <>
+      <h2 className="text-xl font-semibold text-gray-900 text-center mb-1">
+        Set up your shop
       </h2>
+      <p className="text-sm text-gray-500 text-center mb-6">
+        This first account becomes the Owner. You can add staff afterwards.
+      </p>
 
-      {/* Error Message */}
-      {error && (
+      {/* API Error Message */}
+      {apiError && (
         <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-          <p className="text-sm text-red-600">{error}</p>
+          <p className="text-sm text-red-600">{apiError}</p>
         </div>
       )}
 
       {/* Register Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
           <label
             htmlFor="name"
@@ -95,14 +98,14 @@ export default function RegisterPage() {
           </label>
           <input
             id="name"
-            name="name"
             type="text"
-            value={formData.name}
-            onChange={handleChange}
-            required
+            {...register("name")}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="John Doe"
           />
+          {errors.name && (
+            <p className="text-xs text-red-600 mt-1">{errors.name.message}</p>
+          )}
         </div>
 
         <div>
@@ -114,36 +117,14 @@ export default function RegisterPage() {
           </label>
           <input
             id="email"
-            name="email"
             type="email"
-            value={formData.email}
-            onChange={handleChange}
-            required
+            {...register("email")}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="john@shop.com"
           />
-        </div>
-
-        {/* Add role field */}
-        <div>
-          <label
-            htmlFor="role"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Role
-          </label>
-          <select
-            id="role"
-            name="role"
-            value={formData.role}
-            onChange={handleChange}
-            required
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="">Select a role</option>
-            <option value="OWNER">Owner</option>
-            <option value="MANAGER">Manager</option>
-          </select>
+          {errors.email && (
+            <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>
+          )}
         </div>
 
         <div>
@@ -155,14 +136,14 @@ export default function RegisterPage() {
           </label>
           <input
             id="password"
-            name="password"
             type="password"
-            value={formData.password}
-            onChange={handleChange}
-            required
+            {...register("password")}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="••••••••"
           />
+          {errors.password && (
+            <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>
+          )}
         </div>
 
         <div>
@@ -174,24 +155,27 @@ export default function RegisterPage() {
           </label>
           <input
             id="confirmPassword"
-            name="confirmPassword"
             type="password"
-            value={formData.confirmPassword}
-            onChange={handleChange}
-            required
+            {...register("confirmPassword")}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="••••••••"
           />
+          {errors.confirmPassword && (
+            <p className="text-xs text-red-600 mt-1">{errors.confirmPassword.message}</p>
+          )}
         </div>
 
         <button
           type="submit"
-          disabled={isLoading}
+          disabled={isSubmitting}
           className="w-full py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
         >
-          {isLoading ? "Creating account..." : "Create account"}
+          {isSubmitting ? "Creating account..." : "Create account"}
         </button>
       </form>
+
+      </>
+      )}
 
       {/* Login Link */}
       <p className="mt-6 text-center text-sm text-gray-600">
