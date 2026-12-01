@@ -7,7 +7,8 @@ export function proxy(request: NextRequest) {
 
   // public routes that don't require authentication
   const publicRoutes = ['/login', '/register'];
-  const isPublicRoute = publicRoutes.some((route) => pathname.startsWith(route));
+  // The landing page lives at "/"; the dashboard and the rest need a signed-in user
+  const isPublicRoute = pathname === '/' || publicRoutes.some((route) => pathname.startsWith(route));
 
   // If user is not authenticated and trying to access a protected route, redirect to login
   if (!token && !isPublicRoute) {
@@ -19,12 +20,6 @@ export function proxy(request: NextRequest) {
   // If user is authenticated and trying to access public routes, redirect to dashboard
   if (token && isPublicRoute) {
     return NextResponse.redirect(new URL('/dashboard', request.url));
-  }
-
-  // Redirect root to dashboard or login based on authentication
-  if (pathname === '/') {
-    const redirectUrl = token ? '/dashboard' : '/login';
-    return NextResponse.redirect(new URL(redirectUrl, request.url));
   }
 
   return NextResponse.next();

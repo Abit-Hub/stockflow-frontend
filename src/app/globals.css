@@ -1,36 +1,207 @@
 @import "tailwindcss";
 
-/* Define CSS custom properties as full color values (hsl(...)) to avoid
-   generating modern color functions (like lab()) that some tooling
-   (Turbopack/PostCSS) may not support. */
+/* Class-based dark mode: <html class="dark">. See components/ThemeProvider. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ */
+/* Design tokens. Light is the default; .dark swaps the same names.   */
+/* Brand: adire indigo (primary), turmeric (attention), palm (money   */
+/* in), pepper (danger). Text pairs are kept at or above 4.5:1.       */
+/* ------------------------------------------------------------------ */
 :root {
-  --color-background: hsl(0 0% 100%);
-  --color-foreground: hsl(222.2 84% 4.9%);
-  --color-card: hsl(0 0% 100%);
-  --color-card-foreground: hsl(222.2 84% 4.9%);
-  --color-popover: hsl(0 0% 100%);
-  --color-popover-foreground: hsl(222.2 84% 4.9%);
-  --color-primary: hsl(222.2 47.4% 11.2%);
-  --color-primary-foreground: hsl(210 40% 98%);
-  --color-secondary: hsl(210 40% 96.1%);
-  --color-secondary-foreground: hsl(222.2 47.4% 11.2%);
-  --color-muted: hsl(210 40% 96.1%);
-  --color-muted-foreground: hsl(215.4 16.3% 46.9%);
-  --color-accent: hsl(210 40% 96.1%);
-  --color-accent-foreground: hsl(222.2 47.4% 11.2%);
-  --color-destructive: hsl(0 84.2% 60.2%);
-  --color-destructive-foreground: hsl(210 40% 98%);
-  --color-border: hsl(214.3 31.8% 91.4%);
-  --color-input: hsl(214.3 31.8% 91.4%);
-  --color-ring: hsl(222.2 84% 4.9%);
-  --radius: 0.5rem;
+  color-scheme: light;
+
+  --background: #f4f5f8;
+  --surface: #ffffff;
+  --surface-2: #eceef4;
+  --border: #d9dce8;
+  --border-strong: #b9bed2;
+  --foreground: #14172b;
+  --muted-foreground: #565c78;
+
+  --primary: #2b3a8f;
+  --primary-hover: #222f78;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e6e9f8;
+  --primary-soft-foreground: #232f78;
+
+  --success: #1f7a4d;
+  --success-foreground: #ffffff;
+  --success-soft: #e1f2e9;
+  --success-soft-foreground: #16603b;
+
+  --warning: #e8a317;
+  --warning-foreground: #14172b;
+  --warning-soft: #fcf0d0;
+  --warning-soft-foreground: #6e4a00;
+
+  --danger: #c23b2c;
+  --danger-hover: #a93022;
+  --danger-foreground: #ffffff;
+  --danger-soft: #fbe7e4;
+  --danger-soft-foreground: #962a1d;
+
+  --ring: #2b3a8f;
+  --overlay: rgb(20 23 43 / 0.55);
+  --shadow-color: 232 35% 20%;
 }
 
-* {
-  border-color: var(--color-border);
+.dark {
+  color-scheme: dark;
+
+  --background: #0f1224;
+  --surface: #171b33;
+  --surface-2: #1f2442;
+  --border: #2d3358;
+  --border-strong: #454c7c;
+  --foreground: #eceef8;
+  --muted-foreground: #a3a9c6;
+
+  --primary: #8c9bf5;
+  --primary-hover: #a3afff;
+  --primary-foreground: #0f1224;
+  --primary-soft: #232a5c;
+  --primary-soft-foreground: #c4cbff;
+
+  --success: #4fc48a;
+  --success-foreground: #0b2417;
+  --success-soft: #12301f;
+  --success-soft-foreground: #7adba8;
+
+  --warning: #f2b53a;
+  --warning-foreground: #14172b;
+  --warning-soft: #3a2a08;
+  --warning-soft-foreground: #f5c75c;
+
+  --danger: #f0766a;
+  --danger-hover: #f58f85;
+  --danger-foreground: #240b08;
+  --danger-soft: #3a1815;
+  --danger-soft-foreground: #f59a91;
+
+  --ring: #8c9bf5;
+  --overlay: rgb(5 6 16 / 0.7);
+  --shadow-color: 232 60% 2%;
+}
+
+/* Expose the tokens as Tailwind utilities: bg-surface, text-muted-foreground, ... */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+
+  /* next/font injects --nf-body and --nf-display on <html> */
+  --font-sans: var(--nf-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--nf-display), var(--nf-body), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --shadow-card: 0 1px 2px hsl(var(--shadow-color) / 0.06), 0 1px 3px hsl(var(--shadow-color) / 0.05);
+  --shadow-pop: 0 10px 30px -8px hsl(var(--shadow-color) / 0.28), 0 2px 6px hsl(var(--shadow-color) / 0.1);
+  --shadow-sheet: 0 -12px 40px -10px hsl(var(--shadow-color) / 0.35);
+}
+
+/* TEMPORARY BRIDGE: screens still on the old classes use Tailwind's blue-*.
+   Remap it to the brand indigo so they match until each one is migrated.
+   Delete this block when no page uses blue-* any more. */
+@theme {
+  --color-blue-50: #eef0fb;
+  --color-blue-100: #e6e9f8;
+  --color-blue-200: #c9cfee;
+  --color-blue-500: #4a5bb8;
+  --color-blue-600: #2b3a8f;
+  --color-blue-700: #222f78;
 }
 
 body {
-  background-color: var(--color-background);
-  color: var(--color-foreground);
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* Visible keyboard focus everywhere; mouse clicks stay quiet. */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion that answers an action (dialogs, sheets, toasts).           */
+/* ------------------------------------------------------------------ */
+@keyframes sf-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sf-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes sf-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sf-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sf-sheet-down { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes sf-sheet-left { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes sf-sheet-right { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes sf-toast-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sf-pulse-once {
+  0% { box-shadow: 0 0 0 0 hsl(var(--shadow-color) / 0); transform: scale(1); }
+  40% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+@keyframes sf-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.sf-overlay[data-state="open"] { animation: sf-fade-in 160ms ease-out; }
+.sf-overlay[data-state="closed"] { animation: sf-fade-out 120ms ease-in; }
+.sf-dialog[data-state="open"] { animation: sf-dialog-in 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sf-dialog[data-state="closed"] { animation: sf-fade-out 100ms ease-in; }
+.sf-sheet-bottom[data-state="open"] { animation: sf-sheet-up 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sf-sheet-bottom[data-state="closed"] { animation: sf-sheet-down 180ms ease-in; }
+.sf-sheet-right[data-state="open"] { animation: sf-sheet-left 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sf-sheet-right[data-state="closed"] { animation: sf-sheet-right 180ms ease-in; }
+.sf-toast { animation: sf-toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sf-added { animation: sf-pulse-once 280ms ease-out; }
+.sf-skeleton {
+  background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--foreground) 7%, transparent) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: sf-shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

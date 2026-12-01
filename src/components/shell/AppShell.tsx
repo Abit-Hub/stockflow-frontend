@@ -1,0 +1,201 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { LogOut, MoreHorizontal, Moon, Store, Sun } from "lucide-react";
+import { Button, Sheet } from "@/components/ui";
+import { DARK_MODE_IN_APP, useTheme } from "@/components/ThemeProvider";
+import { FALLBACK_SETTINGS, useSettings } from "@/hooks/useSettings";
+import { cn } from "@/lib/utils";
+import { ROLE_LABELS, label as roleLabel } from "@/lib/format";
+import type { User } from "@/types";
+import { isActivePath, navFor } from "./nav";
+
+interface Props {
+  user: User;
+  onLogout: () => void;
+  children: React.ReactNode;
+}
+
+function Brand({ shopName }: { shopName?: string }) {
+  return (
+    <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 rounded-md">
+      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+        <Store className="size-5" />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className="block font-display text-lg font-bold tracking-tight">StockFlow</span>
+        {shopName && <span className="block truncate text-xs text-muted-foreground">{shopName}</span>}
+      </span>
+    </Link>
+  );
+}
+
+function ThemeButton({ className }: { className?: string }) {
+  const { resolved, setTheme } = useTheme();
+  if (!DARK_MODE_IN_APP) return null;
+  const dark = resolved === "dark";
+  return (
+    <Button
+      variant="ghost"
+      className={className}
+      onClick={() => setTheme(dark ? "light" : "dark")}
+    >
+      {dark ? <Sun /> : <Moon />}
+      {dark ? "Light theme" : "Dark theme"}
+    </Button>
+  );
+}
+
+function Person({ user }: { user: User }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span
+        aria-hidden
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft font-display text-lg font-bold text-primary-soft-foreground"
+      >
+        {user.name.trim().charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{user.name}</p>
+        <p className="truncate text-sm text-muted-foreground">{roleLabel(ROLE_LABELS, user.role)}</p>
+      </div>
+    </div>
+  );
+}
+
+export function AppShell({ user, onLogout, children }: Props) {
+  const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { settings } = useSettings();
+  const shopName = settings !== FALLBACK_SETTINGS ? settings.businessName : undefined;
+
+  const items = navFor(user.role);
+  const tabs = items.filter((i) => i.tab);
+  const more = items.filter((i) => !i.tab);
+
+  const linkClass = (active: boolean) =>
+    cn(
+      "flex min-h-11 items-center gap-3 rounded-md px-3 text-base font-semibold transition-colors [&_svg]:size-5",
+      active
+        ? "bg-primary-soft text-primary-soft-foreground"
+        : "text-foreground/80 hover:bg-surface-2 hover:text-foreground",
+    );
+
+  return (
+    <div className="min-h-dvh bg-background">
+      {/* Laptops and desktops: fixed sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
+        <div className="border-b border-border px-5 py-4">
+          <Brand shopName={shopName} />
+        </div>
+        <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {items.map((item) => {
+            const active = isActivePath(pathname, item.href);
+            return (
+              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={linkClass(active)}>
+                <item.icon aria-hidden />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="space-y-1 border-t border-border p-3">
+          <div className="px-2 py-2">
+            <Person user={user} />
+          </div>
+          <ThemeButton className="w-full justify-start" />
+          <Button variant="ghost" className="w-full justify-start text-danger-soft-foreground" onClick={onLogout}>
+            <LogOut /> Log out
+          </Button>
+        </div>
+      </aside>
+
+      {/* Phones and tablets: slim top bar */}
+      <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-surface px-4 lg:hidden">
+        <Brand shopName={shopName} />
+      </header>
+
+      <div className="lg:pl-64">
+        {/* Room for the tab bar on small screens */}
+        <main className="p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8">{children}</main>
+      </div>
+
+      {/* Phones and tablets: bottom tab bar */}
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        <ul className="mx-auto flex max-w-xl">
+          {tabs.map((item) => {
+            const active = isActivePath(pathname, item.href);
+            return (
+              <li key={item.href} className="flex-1">
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors [&_svg]:size-6",
+                    active ? "text-primary" : "text-muted-foreground",
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cn("grid h-8 w-14 place-items-center rounded-full transition-colors", active && "bg-primary-soft")}
+                  >
+                    <item.icon />
+                  </span>
+                  {item.tabLabel ?? item.label}
+                </Link>
+              </li>
+            );
+          })}
+          <li className="flex-1">
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className="flex h-16 w-full flex-col items-center justify-center gap-1 text-xs font-semibold text-muted-foreground [&_svg]:size-6"
+            >
+              <span aria-hidden className="grid h-8 w-14 place-items-center">
+                <MoreHorizontal />
+              </span>
+              More
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen} title="More">
+        <div className="space-y-4">
+          <Person user={user} />
+          {more.length > 0 && (
+            <nav aria-label="More pages" className="space-y-1">
+              {more.map((item) => {
+                const active = isActivePath(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMoreOpen(false)}
+                    className={linkClass(active)}
+                  >
+                    <item.icon aria-hidden />
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          <div className="space-y-1 border-t border-border pt-3">
+            <ThemeButton className="w-full justify-start" />
+            <Button variant="ghost" className="w-full justify-start text-danger-soft-foreground" onClick={onLogout}>
+              <LogOut /> Log out
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+    </div>
+  );
+}

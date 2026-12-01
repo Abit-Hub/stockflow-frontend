@@ -1,122 +1,91 @@
 "use client";
 
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import Link from "next/link";
-import { Store } from "lucide-react";
-import { useState } from "react";
+import { authApi } from "@/lib/api";
 import { getApiError } from "@/lib/utils";
+import { Alert, Button, Field, Input, PasswordInput } from "@/components/ui";
 
 const LoginSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(1, 'Password is required'),
+  email: z.string().min(1, "Enter your email").email("Enter a valid email address"),
+  password: z.string().min(1, "Enter your password"),
 });
 type LoginForm = z.infer<typeof LoginSchema>;
 
-export default function LoginPage() {
+/** Only follow same-site paths, so a crafted ?from= cannot send people elsewhere. */
+function safeNext(from: string | null): string {
+  if (!from || !from.startsWith("/") || from.startsWith("//") || from.startsWith("/login")) return "/dashboard";
+  return from;
+}
+
+function LoginForm() {
   const [apiError, setApiError] = useState("");
+  const [needsSetup, setNeedsSetup] = useState(false);
   const { login } = useAuth();
   const router = useRouter();
+  const next = safeNext(useSearchParams().get("from"));
 
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<LoginForm>({
-    resolver: zodResolver(LoginSchema),
-  });
+  } = useForm<LoginForm>({ resolver: zodResolver(LoginSchema) });
+
+  // The "set up your shop" link only matters before the first owner exists
+  useEffect(() => {
+    authApi.getSetupStatus().then(setNeedsSetup).catch(() => setNeedsSetup(false));
+  }, []);
 
   const onSubmit = async (values: LoginForm) => {
     setApiError("");
     try {
       await login(values.email, values.password);
-      router.push("/dashboard");
+      router.push(next);
     } catch (err) {
       setApiError(getApiError(err));
     }
   };
 
   return (
-    <div className="bg-white p-8 rounded-lg shadow-md">
-      {/* Logo */}
-      <div className="flex items-center justify-center gap-2 mb-6">
-        <Store className="h-10 w-10 text-blue-600" />
-        <h1 className="text-2xl font-bold text-gray-900">StockFlow</h1>
-      </div>
+    <>
+      <h1 className="mb-6 font-display text-2xl font-bold tracking-tight">Sign in to your shop</h1>
 
-      <h2 className="text-xl font-semibold text-gray-900 text-center mb-6">
-        Sign in to your account
-      </h2>
+      {apiError && <Alert tone="danger" className="mb-5">{apiError}</Alert>}
 
-      {/* API Error Message */}
-      {apiError && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-          <p className="text-sm text-red-600">{apiError}</p>
-        </div>
-      )}
-
-      {/* Login Form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <div>
-          <label
-            htmlFor="email"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            {...register("email")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="owner@shop.com"
-          />
-          {errors.email && (
-            <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="password"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            {...register("password")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="••••••••"
-          />
-          {errors.password && (
-            <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
-        >
-          {isSubmitting ? "Signing in..." : "Sign in"}
-        </button>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <Field label="Email" error={errors.email?.message}>
+          <Input type="email" autoComplete="username" autoFocus inputMode="email" placeholder="you@shop.com" {...register("email")} />
+        </Field>
+        <Field label="Password" error={errors.password?.message}>
+          <PasswordInput autoComplete="current-password" {...register("password")} />
+        </Field>
+        <Button type="submit" block size="lg" loading={isSubmitting}>
+          {isSubmitting ? "Signing in" : "Sign in"}
+        </Button>
       </form>
 
-      {/* Register Link */}
-      <p className="mt-6 text-center text-sm text-gray-600">
-        Don&apos;t have an account?{" "}
-        <Link
-          href="/register"
-          className="text-blue-600 hover:text-blue-700 font-medium"
-        >
-          Register here
-        </Link>
-      </p>
-    </div>
+      {needsSetup && (
+        <p className="mt-6 text-center text-muted-foreground">
+          New shop?{" "}
+          <Link href="/register" className="font-semibold text-primary underline-offset-4 hover:underline">
+            Set it up
+          </Link>
+        </p>
+      )}
+    </>
+  );
+}
+
+export default function LoginPage() {
+  // useSearchParams needs a Suspense boundary
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }
