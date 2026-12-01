@@ -20,6 +20,28 @@ interface FormState {
 const inputClass =
   "w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500";
 
+import Receipt from "@/components/Receipt";
+import type { Sale } from "@/types";
+
+const SAMPLE_SALE: Sale = {
+  id: "sample",
+  invoiceNumber: "INV-0001",
+  subtotal: "5100",
+  discount: "100",
+  discountType: "AMOUNT",
+  total: "5000",
+  paymentMethod: "CASH",
+  amountTendered: "5000",
+  changeGiven: "0",
+  isVoid: false,
+  createdAt: new Date().toISOString(),
+  cashier: { id: "c", name: "Cashier" },
+  items: [
+    { id: "1", quantity: 2, unitPrice: "1800", unitCost: "0", subtotal: "3600", product: { id: "a", name: "Peak Milk Tin 400g", sku: "" } },
+    { id: "2", quantity: 1, unitPrice: "1500", unitCost: "0", subtotal: "1500", product: { id: "b", name: "Golden Penny Semovita 2kg", sku: "" } },
+  ],
+};
+
 export default function SettingsPage() {
   const { user } = useAuth();
   const router = useRouter();
@@ -80,8 +102,6 @@ export default function SettingsPage() {
       </div>
     );
   }
-
-  const footerLines = form.receiptFooter.split("\n").map((l) => l.trim()).filter(Boolean);
 
   return (
     <div>
@@ -147,17 +167,10 @@ export default function SettingsPage() {
         {/* Live receipt preview */}
         <div className="bg-white p-6 rounded-lg shadow">
           <p className="text-sm font-medium text-gray-700 mb-3">Receipt preview</p>
-          <div className="mx-auto max-w-xs border border-dashed border-gray-300 p-5 font-mono text-center text-xs">
-            <p className="text-xl font-bold uppercase">{form.businessName || "Your business"}</p>
-            {form.address && <p>{form.address}</p>}
-            {form.phone && <p>Phone: {form.phone}</p>}
-            {form.email && <p>Email: {form.email}</p>}
-            <div className="border-t-2 border-dashed border-gray-400 my-3" />
-            <p className="text-gray-400">... items and totals ...</p>
-            <div className="border-t-2 border-dashed border-gray-400 my-3" />
-            {footerLines.map((line, i) => (
-              <p key={i} className={i === 0 ? "font-bold" : undefined}>{line}</p>
-            ))}
+          <div className="overflow-x-auto rounded-md bg-gray-50 p-3">
+            <div className="w-fit mx-auto shadow">
+              <Receipt sale={SAMPLE_SALE} settings={{ ...form, businessName: form.businessName || "Your business" }} />
+            </div>
           </div>
         </div>
       </div>
