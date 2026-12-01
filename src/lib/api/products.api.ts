@@ -69,7 +69,7 @@ export const productsApi = {
  * Search product by barcode
  */
   searchByBarcode: async (barcode: string): Promise<{ success: boolean; data: { product: Product } }> => {
-    const { data } = await apiClient.get(`/products/barcode/${barcode}`);
+    const { data } = await apiClient.get(`/products/barcode/${encodeURIComponent(barcode)}`);
     return data;
   },
 

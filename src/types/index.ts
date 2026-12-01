@@ -91,6 +91,9 @@ export interface Sale {
   /** Omitted by the API for cashiers (TECHNICIAN) */
   totalProfit?: string;
   paymentMethod: PaymentMethod;
+  /** Cash sales: what the customer handed over and the change given back */
+  amountTendered?: string | null;
+  changeGiven?: string | null;
   customerName?: string;
   customerPhone?: string;
   notes?: string;

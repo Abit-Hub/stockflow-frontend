@@ -1,212 +1,136 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { Camera, X, Keyboard } from "lucide-react";
+import { Camera, Keyboard } from "lucide-react";
+import { Alert, Button, Field, Input, Modal, SegmentedControl } from "@/components/ui";
 
-interface BarcodeScannerProps {
-  onScan: (barcode: string) => void;
+interface Props {
+  open: boolean;
   onClose: () => void;
+  /** Called for every code read. The scanner stays open for the next one. */
+  onScan: (code: string) => void;
+  /** Result of the last scan ("Added Peak Milk 400g"), announced to screen readers. */
+  feedback?: { text: string; ok: boolean } | null;
 }
 
-export default function BarcodeScanner({
-  onScan,
-  onClose,
-}: BarcodeScannerProps) {
-  const [isScanning, setIsScanning] = useState(false);
-  const [manualEntry, setManualEntry] = useState("");
+const REGION_ID = "barcode-scanner-region";
+const REPEAT_WINDOW_MS = 2500; // the camera reads the same code many times a second
+
+/**
+ * Scan with the camera (starts by itself) or type/scan a code with a device.
+ * Stays open so a whole basket can be scanned without reopening it.
+ */
+export default function BarcodeScanner({ open, onClose, onScan, feedback }: Props) {
+  return (
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Scan items" description="Point the camera at a barcode, or type it in.">
+      {open && <ScannerBody onScan={onScan} feedback={feedback} />}
+    </Modal>
+  );
+}
+
+function ScannerBody({ onScan, feedback }: Pick<Props, "onScan" | "feedback">) {
   const [mode, setMode] = useState<"camera" | "manual">("camera");
   const [error, setError] = useState("");
-  const scannerRef = useRef<Html5Qrcode | null>(null);
-  const [cameras, setCameras] = useState<any[]>([]);
-
-  async function loadCameras() {
-    try {
-      const devices = await Html5Qrcode.getCameras();
-      setCameras(devices);
-    } catch (err) {
-      console.error("Failed to get cameras:", err);
-      setMode("manual");
-    }
-  }
-
-  const stopScanning = async () => {
-    if (scannerRef.current && isScanning) {
-      try {
-        await scannerRef.current.stop();
-        scannerRef.current.clear();
-      } catch (err) {
-        console.error("Failed to stop scanner:", err);
-      }
-      setIsScanning(false);
-    }
-  };
-
+  const [code, setCode] = useState("");
+  const scanner = useRef<Html5Qrcode | null>(null);
+  const last = useRef({ code: "", at: 0 });
+  const onScanRef = useRef(onScan);
   useEffect(() => {
-    // call loadCameras asynchronously to avoid triggering synchronous setState in the effect body
-    (async () => {
-      await loadCameras();
-    })();
+    onScanRef.current = onScan;
+  });
 
-    return () => {
-      stopScanning();
-    };
+  const stop = useCallback(async () => {
+    const s = scanner.current;
+    scanner.current = null;
+    if (!s) return;
+    try {
+      if (s.isScanning) await s.stop();
+      s.clear();
+    } catch {
+      /* already stopped */
+    }
   }, []);
 
-  const startScanning = async () => {
-    try {
-      const scanner = new Html5Qrcode("barcode-scanner");
-      scannerRef.current = scanner;
-
-      await scanner.start(
-        { facingMode: "environment" },
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
-        },
-        (decodedText) => {
-          onScan(decodedText);
-          stopScanning();
-        },
-        (errorMessage) => {
-          // Ignore errors during scanning
+  // Camera mode: start as soon as the region is on screen, stop when leaving
+  useEffect(() => {
+    if (mode !== "camera") return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const s = new Html5Qrcode(REGION_ID);
+        scanner.current = s;
+        await s.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 260, height: 160 } },
+          (decoded) => {
+            const now = Date.now();
+            if (decoded === last.current.code && now - last.current.at < REPEAT_WINDOW_MS) return;
+            last.current = { code: decoded, at: now };
+            onScanRef.current(decoded);
+          },
+          () => {
+            /* no code in this frame */
+          },
+        );
+        if (cancelled) await stop();
+      } catch {
+        if (!cancelled) {
+          setError("The camera did not start. Allow camera access, or type the barcode instead.");
+          setMode("manual");
         }
-      );
+      }
+    }, 50);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      void stop();
+    };
+  }, [mode, stop]);
 
-      setIsScanning(true);
-      setError("");
-    } catch (err: any) {
-      setError("Failed to start camera. Please use manual entry.");
-      setMode("manual");
-    }
-  };
-
-  const handleManualSubmit = (e: React.FormEvent) => {
+  const submitManual = (e: React.FormEvent) => {
     e.preventDefault();
-    if (manualEntry.trim()) {
-      onScan(manualEntry.trim());
-      setManualEntry("");
-    }
+    const value = code.trim();
+    if (!value) return;
+    onScan(value);
+    setCode("");
   };
 
   return (
-    <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-md w-full">
-        <div className="flex items-center justify-between p-4 border-b border-gray-200">
-          <h3 className="text-lg font-semibold text-gray-900">Scan Barcode</h3>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            <X className="h-6 w-6" />
-          </button>
-        </div>
+    <div className="space-y-4">
+      <SegmentedControl
+        label="How to scan"
+        value={mode}
+        onChange={(m) => {
+          setError("");
+          setMode(m);
+        }}
+        options={[
+          { value: "camera", label: "Camera", icon: <Camera /> },
+          { value: "manual", label: "Type or scan", icon: <Keyboard /> },
+        ]}
+      />
 
-        <div className="p-4 space-y-4">
-          {/* Mode Toggle */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => {
-                stopScanning();
-                setMode("camera");
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium ${
-                mode === "camera"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-700"
-              }`}
-              disabled={cameras.length === 0}
-            >
-              <Camera className="h-5 w-5" />
-              Camera
-            </button>
-            <button
-              onClick={() => {
-                stopScanning();
-                setMode("manual");
-              }}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium ${
-                mode === "manual"
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-700"
-              }`}
-            >
-              <Keyboard className="h-5 w-5" />
-              Manual
-            </button>
-          </div>
+      {error && <Alert tone="warning">{error}</Alert>}
 
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
+      {mode === "camera" ? (
+        <div id={REGION_ID} className="aspect-[4/3] w-full overflow-hidden rounded-lg bg-foreground/90" />
+      ) : (
+        <form onSubmit={submitManual} className="space-y-3">
+          <Field label="Barcode or SKU" hint="A scanner plugged into this device types the code here for you.">
+            <Input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="none" data-autofocus />
+          </Field>
+          <Button type="submit" block disabled={!code.trim()}>
+            Add to cart
+          </Button>
+        </form>
+      )}
 
-          {/* Camera Mode */}
-          {mode === "camera" && (
-            <div className="space-y-4">
-              <div
-                id="barcode-scanner"
-                className="w-full aspect-square bg-gray-900 rounded-lg overflow-hidden"
-              />
-
-              {!isScanning && (
-                <button
-                  onClick={startScanning}
-                  className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
-                >
-                  Start Camera
-                </button>
-              )}
-
-              {isScanning && (
-                <button
-                  onClick={stopScanning}
-                  className="w-full px-4 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium"
-                >
-                  Stop Camera
-                </button>
-              )}
-
-              <p className="text-sm text-gray-500 text-center">
-                Position barcode within the frame
-              </p>
-            </div>
-          )}
-
-          {/* Manual Mode */}
-          {mode === "manual" && (
-            <form onSubmit={handleManualSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Enter Barcode or SKU
-                </label>
-                <input
-                  type="text"
-                  value={manualEntry}
-                  onChange={(e) => setManualEntry(e.target.value)}
-                  placeholder="Scan or type barcode..."
-                  autoFocus
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-lg"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={!manualEntry.trim()}
-                className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 font-medium"
-              >
-                Search
-              </button>
-
-              <p className="text-sm text-gray-500 text-center">
-                You can also use a barcode scanner device
-              </p>
-            </form>
-          )}
-        </div>
-      </div>
+      <p role="status" aria-live="polite" className="min-h-6 text-center font-semibold">
+        {feedback && (
+          <span className={feedback.ok ? "text-success-soft-foreground" : "text-danger-soft-foreground"}>{feedback.text}</span>
+        )}
+      </p>
     </div>
   );
 }
