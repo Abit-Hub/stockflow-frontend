@@ -1,0 +1,44 @@
+import {
+  BarChart3,
+  Folder,
+  LayoutDashboard,
+  Package,
+  PackageOpen,
+  Settings,
+  ShoppingCart,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import type { Role } from "@/lib/format";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  /** Shorter name for the phone tab bar. */
+  tabLabel?: string;
+  icon: LucideIcon;
+  roles: Role[];
+  /** Shown as a tab on phones and tablets; the rest go under "More". */
+  tab?: boolean;
+}
+
+const ALL: Role[] = ["OWNER", "MANAGER", "TECHNICIAN"];
+const MANAGEMENT: Role[] = ["OWNER", "MANAGER"];
+
+// One vocabulary for the whole app: these labels match the page titles.
+export const NAV_ITEMS: NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: MANAGEMENT, tab: true },
+  { href: "/dashboard/pos", label: "Point of sale", tabLabel: "Sell", icon: ShoppingCart, roles: ALL, tab: true },
+  { href: "/dashboard/products", label: "Products", icon: Package, roles: ALL, tab: true },
+  { href: "/dashboard/sales", label: "Sales", icon: BarChart3, roles: MANAGEMENT, tab: true },
+  { href: "/dashboard/categories", label: "Categories", icon: Folder, roles: MANAGEMENT },
+  { href: "/dashboard/stock", label: "Stock history", icon: PackageOpen, roles: MANAGEMENT },
+  { href: "/dashboard/team", label: "Team", icon: Users, roles: ["OWNER"] },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings, roles: ["OWNER"] },
+];
+
+export const navFor = (role: Role | undefined) =>
+  NAV_ITEMS.filter((i) => role && i.roles.includes(role));
+
+export const isActivePath = (pathname: string, href: string) =>
+  href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(`${href}/`);

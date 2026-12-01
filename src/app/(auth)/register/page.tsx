@@ -1,25 +1,28 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import Link from "next/link";
-import { Store } from "lucide-react";
-import { useEffect, useState } from "react";
+import { authApi, settingsApi } from "@/lib/api";
 import { getApiError } from "@/lib/utils";
-import { authApi } from "@/lib/api";
+import { Alert, Button, Field, Input, PasswordInput, Spinner } from "@/components/ui";
 
-const RegisterSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  confirmPassword: z.string(),
-}).refine(d => d.password === d.confirmPassword, {
-  message: 'Passwords do not match',
-  path: ['confirmPassword'],
-});
+const RegisterSchema = z
+  .object({
+    businessName: z.string().trim().min(2, "Enter your shop name").max(80, "Keep it under 80 characters"),
+    name: z.string().trim().min(2, "Enter your name"),
+    email: z.string().min(1, "Enter your email").email("Enter a valid email address"),
+    password: z.string().min(8, "Use at least 8 characters"),
+    confirmPassword: z.string().min(1, "Type the password again"),
+  })
+  .refine((d) => d.password === d.confirmPassword, {
+    message: "The two passwords do not match",
+    path: ["confirmPassword"],
+  });
 type RegisterForm = z.infer<typeof RegisterSchema>;
 
 export default function RegisterPage() {
@@ -32,9 +35,7 @@ export default function RegisterPage() {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<RegisterForm>({
-    resolver: zodResolver(RegisterSchema),
-  });
+  } = useForm<RegisterForm>({ resolver: zodResolver(RegisterSchema) });
 
   useEffect(() => {
     authApi.getSetupStatus().then(setNeedsSetup).catch(() => setNeedsSetup(true));
@@ -44,149 +45,86 @@ export default function RegisterPage() {
     setApiError("");
     try {
       await registerUser(values.name, values.email, values.password);
-      router.push("/dashboard");
     } catch (err) {
       setApiError(getApiError(err));
+      return;
     }
+
+    // The new owner is signed in now: save the shop name for receipts. If this
+    // fails the account still exists; the owner can set it under Settings.
+    try {
+      const current = await settingsApi.get();
+      await settingsApi.update({
+        businessName: values.businessName,
+        address: current.address ?? "",
+        phone: current.phone ?? "",
+        email: current.email ?? "",
+        receiptFooter: current.receiptFooter,
+      });
+    } catch {
+      /* non-blocking */
+    }
+    router.push("/dashboard");
   };
 
-  return (
-    <div className="bg-white p-8 rounded-lg shadow-md">
-      {/* Logo */}
-      <div className="flex items-center justify-center gap-2 mb-6">
-        <Store className="h-10 w-10 text-blue-600" />
-        <h1 className="text-2xl font-bold text-gray-900">StockFlow</h1>
+  if (needsSetup === null) {
+    return (
+      <div className="grid place-items-center py-10">
+        <Spinner className="size-8" label="Checking setup" />
       </div>
+    );
+  }
 
-      {needsSetup === false ? (
-        <div className="text-center">
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Registration is closed</h2>
-          <p className="text-sm text-gray-600">
-            This shop is already set up. Ask the owner to create an account for you under
-            Team, then sign in.
-          </p>
-          <Link href="/login" className="mt-6 inline-block text-blue-600 hover:text-blue-700 font-medium">
-            Go to sign in
-          </Link>
-        </div>
-      ) : needsSetup === null ? (
-        <p className="text-center text-sm text-gray-500">Checking setup...</p>
-      ) : (
-      <>
-      <h2 className="text-xl font-semibold text-gray-900 text-center mb-1">
-        Set up your shop
-      </h2>
-      <p className="text-sm text-gray-500 text-center mb-6">
-        This first account becomes the Owner. You can add staff afterwards.
+  if (needsSetup === false) {
+    return (
+      <div className="text-center">
+        <h1 className="font-display text-2xl font-bold tracking-tight">This shop is already set up</h1>
+        <p className="mt-2 text-muted-foreground">
+          Ask the owner to add you under Team, then sign in with the details they give you.
+        </p>
+        <Button asChild block size="lg" className="mt-6">
+          <Link href="/login">Go to sign in</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <h1 className="font-display text-2xl font-bold tracking-tight">Set up your shop</h1>
+      <p className="mb-6 mt-1 text-muted-foreground">
+        This first account becomes the owner. You can add staff afterwards.
       </p>
 
-      {/* API Error Message */}
-      {apiError && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-          <p className="text-sm text-red-600">{apiError}</p>
-        </div>
-      )}
+      {apiError && <Alert tone="danger" className="mb-5">{apiError}</Alert>}
 
-      {/* Register Form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <div>
-          <label
-            htmlFor="name"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Full Name
-          </label>
-          <input
-            id="name"
-            type="text"
-            {...register("name")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="John Doe"
-          />
-          {errors.name && (
-            <p className="text-xs text-red-600 mt-1">{errors.name.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="email"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            {...register("email")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="john@shop.com"
-          />
-          {errors.email && (
-            <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="password"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            {...register("password")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="••••••••"
-          />
-          {errors.password && (
-            <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="confirmPassword"
-            className="block text-sm font-medium text-gray-700 mb-1"
-          >
-            Confirm Password
-          </label>
-          <input
-            id="confirmPassword"
-            type="password"
-            {...register("confirmPassword")}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="••••••••"
-          />
-          {errors.confirmPassword && (
-            <p className="text-xs text-red-600 mt-1">{errors.confirmPassword.message}</p>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed font-medium"
-        >
-          {isSubmitting ? "Creating account..." : "Create account"}
-        </button>
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <Field label="Shop name" hint="Printed at the top of every receipt." error={errors.businessName?.message}>
+          <Input autoComplete="organization" autoFocus placeholder="Mama Tolu Stores" {...register("businessName")} />
+        </Field>
+        <Field label="Your name" error={errors.name?.message}>
+          <Input autoComplete="name" {...register("name")} />
+        </Field>
+        <Field label="Email" error={errors.email?.message}>
+          <Input type="email" autoComplete="username" inputMode="email" placeholder="you@shop.com" {...register("email")} />
+        </Field>
+        <Field label="Password" hint="At least 8 characters." error={errors.password?.message}>
+          <PasswordInput autoComplete="new-password" {...register("password")} />
+        </Field>
+        <Field label="Confirm password" error={errors.confirmPassword?.message}>
+          <PasswordInput autoComplete="new-password" {...register("confirmPassword")} />
+        </Field>
+        <Button type="submit" block size="lg" loading={isSubmitting}>
+          {isSubmitting ? "Creating your shop" : "Create my shop"}
+        </Button>
       </form>
 
-      </>
-      )}
-
-      {/* Login Link */}
-      <p className="mt-6 text-center text-sm text-gray-600">
-        Already have an account?{" "}
-        <Link
-          href="/login"
-          className="text-blue-600 hover:text-blue-700 font-medium"
-        >
-          Sign in here
+      <p className="mt-6 text-center text-muted-foreground">
+        Already set up?{" "}
+        <Link href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">
+          Sign in
         </Link>
       </p>
-    </div>
+    </>
   );
 }

@@ -4,7 +4,7 @@ export { Button, IconButton, buttonStyles } from "./Button";
 export { Card, PageHeader, StatCard } from "./Card";
 export { SegmentedControl, FilterChips } from "./Chips";
 export { DataTable, type Column } from "./DataTable";
-export { Field, Input, Textarea, Select, MoneyInput, SearchInput, QuantityStepper, controlStyles } from "./Input";
+export { Field, Input, Textarea, Select, MoneyInput, PasswordInput, SearchInput, QuantityStepper, controlStyles } from "./Input";
 export { Modal } from "./Modal";
 export { NairaIcon } from "./NairaIcon";
 export { Sheet } from "./Sheet";

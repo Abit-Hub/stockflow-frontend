@@ -1,7 +1,7 @@
 "use client";
 
 import { cloneElement, forwardRef, isValidElement, useId, useState } from "react";
-import { Minus, Plus, Search, X } from "lucide-react";
+import { Eye, EyeOff, Minus, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAIRA } from "@/lib/format";
 
@@ -87,6 +87,37 @@ export function Field({ label, hideLabel, hint, error, required, className, chil
     </div>
   );
 }
+
+/* ---------- Password ---------- */
+
+/** Password field with a show/hide button, so mistyped passwords on a phone can be checked. */
+export const PasswordInput = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
+  function PasswordInput({ className, ...props }, ref) {
+    const [shown, setShown] = useState(false);
+    return (
+      <div className="relative">
+        <input
+          ref={ref}
+          type={shown ? "text" : "password"}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          className={cn(controlStyles, "h-11 pr-12", className)}
+          {...props}
+        />
+        <button
+          type="button"
+          onClick={() => setShown((v) => !v)}
+          aria-label={shown ? "Hide password" : "Show password"}
+          aria-pressed={shown}
+          className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+        >
+          {shown ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+        </button>
+      </div>
+    );
+  },
+);
 
 /* ---------- Money ---------- */
 

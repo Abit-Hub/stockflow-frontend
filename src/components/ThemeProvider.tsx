@@ -62,6 +62,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   return <ThemeContext.Provider value={{ theme, resolved, setTheme }}>{children}</ThemeContext.Provider>;
 }
 
+/**
+ * The dashboard screens move onto the new tokens one phase at a time. Until they
+ * all have, signed-in screens render light even if the visitor picked dark on the
+ * landing page. Set to true once every dashboard screen is migrated.
+ */
+export const DARK_MODE_IN_APP = false;
+
+/** Keeps <html> light while mounted (restores the choice on unmount). */
+export function useForceLight(force: boolean) {
+  useEffect(() => {
+    if (!force) return;
+    const el = document.documentElement;
+    const wasDark = el.classList.contains("dark");
+    el.classList.remove("dark");
+    return () => {
+      if (wasDark) el.classList.add("dark");
+    };
+  }, [force]);
+}
+
 export function useTheme() {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error("useTheme must be used within ThemeProvider");
