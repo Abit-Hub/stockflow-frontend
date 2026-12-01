@@ -4,12 +4,30 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { usersApi, TeamUser } from "@/lib/api/users.api";
+import { usersApi, type TeamUser } from "@/lib/api/users.api";
+import { formatDateTime, label, ROLE_HINTS, ROLE_LABELS } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
-import { useToast } from "@/components/ui/Toast";
-import { User } from "@/types";
+import type { User } from "@/types";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  PasswordInput,
+  Select,
+  Skeleton,
+  useToast,
+} from "@/components/ui";
 
-const ROLES: User["role"][] = ["OWNER", "MANAGER", "TECHNICIAN"];
+type Role = User["role"];
+const ROLES: Role[] = ["TECHNICIAN", "MANAGER", "OWNER"];
+
+type Pending = { user: TeamUser; changes: { role?: Role; isActive?: boolean }; title: string; message: string; confirm: string };
 
 export default function TeamPage() {
   const { user } = useAuth();
@@ -17,17 +35,16 @@ export default function TeamPage() {
   const toast = useToast();
   const [users, setUsers] = useState<TeamUser[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "TECHNICIAN" as User["role"] });
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [pending, setPending] = useState<Pending | null>(null);
 
   const load = useCallback(async () => {
+    setError("");
     try {
-      setLoadError("");
       setUsers(await usersApi.list());
     } catch (err) {
-      setLoadError(getApiError(err));
+      setError(getApiError(err));
     } finally {
       setLoading(false);
     }
@@ -41,132 +58,189 @@ export default function TeamPage() {
     if (user) load();
   }, [user, router, load]);
 
-  const addUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (form.password.length < 8) {
-      toast.error("Password must be at least 8 characters");
-      return;
-    }
-    setSaving(true);
+  const apply = async () => {
+    const p = pending;
+    setPending(null);
+    if (!p) return;
     try {
-      await usersApi.create(form);
-      toast.success(`${form.name} added`);
-      setForm({ name: "", email: "", password: "", role: "TECHNICIAN" });
-      setShowForm(false);
-      await load();
-    } catch (err) {
-      toast.error(getApiError(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const change = async (id: string, changes: { role?: User["role"]; isActive?: boolean }) => {
-    try {
-      await usersApi.update(id, changes);
-      toast.success("Updated");
+      await usersApi.update(p.user.id, p.changes);
+      toast.success(`${p.user.name} updated`);
       await load();
     } catch (err) {
       toast.error(getApiError(err));
     }
   };
 
-  if (loading) return <p className="text-gray-500">Loading team...</p>;
+  const askRole = (u: TeamUser, role: Role) =>
+    setPending({
+      user: u,
+      changes: { role },
+      title: `Make ${u.name} a ${label(ROLE_LABELS, role).toLowerCase()}?`,
+      message: ROLE_HINTS[role],
+      confirm: "Change role",
+    });
+
+  const askActive = (u: TeamUser) =>
+    setPending({
+      user: u,
+      changes: { isActive: !u.isActive },
+      title: u.isActive ? `Stop ${u.name} signing in?` : `Let ${u.name} sign in again?`,
+      message: u.isActive
+        ? "Their sales and history stay. They just cannot use StockFlow until you turn them back on."
+        : "They will be able to sign in with their existing password.",
+      confirm: u.isActive ? "Turn off access" : "Turn on access",
+    });
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6 gap-3 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Team</h1>
-          <p className="text-gray-600">Add staff and control what they can do.</p>
-        </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
-        >
-          <UserPlus className="h-4 w-4" /> Add staff
-        </button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Team"
+        description="Add staff and choose what each person can do."
+        actions={
+          <Button onClick={() => setAdding(true)}>
+            <UserPlus /> Add staff
+          </Button>
+        }
+      />
 
-      {loadError && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-600">
-          {loadError}{" "}
-          <button className="underline" onClick={load}>Retry</button>
-        </div>
+      {error && (
+        <Alert tone="danger" title="Could not load the team" onRetry={load}>
+          {error}
+        </Alert>
       )}
 
-      {showForm && (
-        <form onSubmit={addUser} className="bg-white p-4 rounded-lg shadow mb-6 grid gap-3 sm:grid-cols-2">
-          <input required placeholder="Full name" value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="px-3 py-2 border border-gray-300 rounded-md" />
-          <input required type="email" placeholder="Email" value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="px-3 py-2 border border-gray-300 rounded-md" />
-          <input required type="password" placeholder="Temporary password (min 8)" value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="px-3 py-2 border border-gray-300 rounded-md" />
-          <select value={form.role}
-            onChange={(e) => setForm({ ...form, role: e.target.value as User["role"] })}
-            className="px-3 py-2 border border-gray-300 rounded-md">
-            {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-          <div className="sm:col-span-2 flex gap-2">
-            <button disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-md disabled:bg-gray-400">
-              {saving ? "Saving..." : "Create account"}
-            </button>
-            <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 border rounded-md">
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="bg-white rounded-lg shadow overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left text-gray-600">
-            <tr>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Last login</th>
-              <th className="px-4 py-3">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+      {loading ? (
+        <Skeleton className="h-48 rounded-lg" />
+      ) : (
+        <Card>
+          <ul className="divide-y divide-border">
             {users.map((u) => {
-              const isSelf = u.id === user?.id;
+              const self = u.id === user?.id;
               return (
-                <tr key={u.id}>
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-gray-900">{u.name}{isSelf && " (you)"}</p>
-                    <p className="text-gray-500">{u.email}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <select value={u.role} disabled={isSelf}
-                      onChange={(e) => change(u.id, { role: e.target.value as User["role"] })}
-                      aria-label={`Role for ${u.name}`}
-                      className="px-2 py-1 border border-gray-300 rounded disabled:bg-gray-100">
-                      {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">
-                    {u.lastLogin ? new Date(u.lastLogin).toLocaleString() : "Never"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <button disabled={isSelf}
-                      onClick={() => change(u.id, { isActive: !u.isActive })}
-                      className={`px-2 py-1 rounded text-xs font-medium disabled:opacity-50 ${
-                        u.isActive ? "bg-green-100 text-green-700" : "bg-gray-200 text-gray-600"
-                      }`}>
-                      {u.isActive ? "Active (click to deactivate)" : "Inactive (click to activate)"}
-                    </button>
-                  </td>
-                </tr>
+                <li key={u.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-2 font-semibold">
+                      {u.name}
+                      {self && <Badge tone="neutral">You</Badge>}
+                      {!u.isActive && <Badge tone="warning">Access off</Badge>}
+                    </p>
+                    <p className="truncate text-muted-foreground">{u.email}</p>
+                    <p className="text-sm text-muted-foreground">
+                      Last signed in: {u.lastLogin ? formatDateTime(u.lastLogin) : "never"}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Field label={`Role for ${u.name}`} hideLabel>
+                      <Select value={u.role} disabled={self} onChange={(e) => askRole(u, e.target.value as Role)} className="w-40">
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {label(ROLE_LABELS, r)}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    {!self && (
+                      <Button variant={u.isActive ? "secondary" : "soft"} onClick={() => askActive(u)}>
+                        {u.isActive ? "Turn off" : "Turn on"}
+                      </Button>
+                    )}
+                  </div>
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </Card>
+      )}
+
+      <Card className="p-4">
+        <p className="font-semibold">What each role can do</p>
+        <dl className="mt-2 space-y-1">
+          {ROLES.map((r) => (
+            <div key={r} className="sm:flex sm:gap-3">
+              <dt className="w-28 shrink-0 font-medium">{label(ROLE_LABELS, r)}</dt>
+              <dd className="text-muted-foreground">{ROLE_HINTS[r]}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+
+      {adding && (
+        <AddStaff
+          onClose={() => setAdding(false)}
+          onDone={(name) => {
+            setAdding(false);
+            toast.success(`${name} added`);
+            load();
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!pending}
+        title={pending?.title ?? ""}
+        message={pending?.message ?? ""}
+        confirmLabel={pending?.confirm}
+        onConfirm={apply}
+        onCancel={() => setPending(null)}
+      />
     </div>
+  );
+}
+
+function AddStaff({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: "TECHNICIAN" as Role });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  const short = form.password.length > 0 && form.password.length < 8;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (form.password.length < 8) return;
+    setBusy(true);
+    setError("");
+    try {
+      await usersApi.create({ ...form, name: form.name.trim(), email: form.email.trim() });
+      onDone(form.name.trim());
+    } catch (err) {
+      setError(getApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Add staff" description="They sign in with this email and password." size="md">
+      <form onSubmit={submit} className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <Field label="Full name" required>
+          <Input value={form.name} onChange={set("name")} required autoComplete="off" data-autofocus />
+        </Field>
+        <Field label="Email" required>
+          <Input type="email" value={form.email} onChange={set("email")} required autoComplete="off" />
+        </Field>
+        <Field label="Temporary password" hint="At least 8 characters. Ask them to keep it private." error={short ? "Use at least 8 characters." : undefined} required>
+          <PasswordInput value={form.password} onChange={set("password")} required autoComplete="new-password" />
+        </Field>
+        <Field label="Role" hint={ROLE_HINTS[form.role]}>
+          <Select value={form.role} onChange={set("role")}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {label(ROLE_LABELS, r)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={busy} disabled={form.password.length < 8}>
+            Create account
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

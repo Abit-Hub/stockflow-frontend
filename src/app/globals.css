@@ -133,18 +133,6 @@
   --shadow-sheet: 0 -12px 40px -10px hsl(var(--shadow-color) / 0.35);
 }
 
-/* TEMPORARY BRIDGE: screens still on the old classes use Tailwind's blue-*.
-   Remap it to the brand indigo so they match until each one is migrated.
-   Delete this block when no page uses blue-* any more. */
-@theme {
-  --color-blue-50: #eef0fb;
-  --color-blue-100: #e6e9f8;
-  --color-blue-200: #c9cfee;
-  --color-blue-500: #4a5bb8;
-  --color-blue-600: #2b3a8f;
-  --color-blue-700: #222f78;
-}
-
 body {
   background-color: var(--background);
   color: var(--foreground);

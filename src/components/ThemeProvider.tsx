@@ -5,12 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 export type ThemeChoice = "light" | "dark" | "system";
 const KEY = "stockflow-theme";
 
-/**
- * Until every screen is on the new tokens (see the redesign phases), the default
- * stays "light" so unmigrated pages never render half-dark. Flip this to "system"
- * once the dashboard shell ships the toggle.
- */
-export const DEFAULT_THEME: ThemeChoice = "light";
+/** First-time visitors follow their device setting; the toggle saves their choice. */
+export const DEFAULT_THEME: ThemeChoice = "system";
 
 /** Inline script run in <head>: sets the .dark class before paint. */
 export const THEME_INIT_SCRIPT = `(function(){try{var c=localStorage.getItem("${KEY}")||"${DEFAULT_THEME}";var d=c==="dark"||(c==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)}catch(e){}})();`;
@@ -60,26 +56,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return <ThemeContext.Provider value={{ theme, resolved, setTheme }}>{children}</ThemeContext.Provider>;
-}
-
-/**
- * The dashboard screens move onto the new tokens one phase at a time. Until they
- * all have, signed-in screens render light even if the visitor picked dark on the
- * landing page. Set to true once every dashboard screen is migrated.
- */
-export const DARK_MODE_IN_APP = false;
-
-/** Keeps <html> light while mounted (restores the choice on unmount). */
-export function useForceLight(force: boolean) {
-  useEffect(() => {
-    if (!force) return;
-    const el = document.documentElement;
-    const wasDark = el.classList.contains("dark");
-    el.classList.remove("dark");
-    return () => {
-      if (wasDark) el.classList.add("dark");
-    };
-  }, [force]);
 }
 
 export function useTheme() {

@@ -19,10 +19,10 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return this.props.fallback ?? (
         <div className="p-8 text-center">
-          <p className="text-red-600 font-medium">Something went wrong.</p>
+          <p className="font-semibold text-danger-soft-foreground">Something went wrong on this page.</p>
           <button
             onClick={() => this.setState({ hasError: false })}
-            className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg"
+            className="mt-4 h-11 rounded-md bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary-hover"
           >
             Try again
           </button>
