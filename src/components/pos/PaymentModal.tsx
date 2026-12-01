@@ -139,7 +139,7 @@ function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm 
       )}
 
       {!showDiscount ? (
-        <Button variant="link" className="-ml-3" onClick={() => setShowDiscount(true)}>
+        <Button variant="link" className="-ml-4" onClick={() => setShowDiscount(true)}>
           Add a discount
         </Button>
       ) : (
@@ -158,7 +158,7 @@ function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm 
 
       {!showCustomer ? (
         <div>
-          <Button variant="link" className="-ml-3" onClick={() => setShowCustomer(true)}>
+          <Button variant="link" className="-ml-4" onClick={() => setShowCustomer(true)}>
             Add customer details
           </Button>
         </div>

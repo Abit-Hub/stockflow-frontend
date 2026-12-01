@@ -205,3 +205,16 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Receipt-paper motif: a perforated edge under the hero takings card */
+.receipt-edge {
+  position: relative;
+  padding-bottom: 2rem;
+}
+.receipt-edge::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 10px;
+  background: radial-gradient(circle at 8px 10px, var(--background) 5px, transparent 5.5px) 0 0 / 16px 10px repeat-x;
+}
