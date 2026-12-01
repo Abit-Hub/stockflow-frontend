@@ -1,13 +1,63 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, AlertCircle, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type ToastKind = "success" | "error";
 interface ToastItem { id: number; kind: ToastKind; message: string }
 interface ToastApi { success: (m: string) => void; error: (m: string) => void }
 
 const ToastContext = createContext<ToastApi | null>(null);
+let nextId = 1;
+
+function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: (id: number) => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const duration = item.kind === "error" ? 7000 : 3500;
+
+  const start = useCallback(() => {
+    timer.current = setTimeout(() => onDismiss(item.id), duration);
+  }, [duration, item.id, onDismiss]);
+  const stop = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  // Auto-dismiss, but pause while the pointer or keyboard focus is on the toast
+  useEffect(() => {
+    start();
+    return stop;
+  }, [start, stop]);
+
+  const error = item.kind === "error";
+  return (
+    <div
+      role={error ? "alert" : "status"}
+      onMouseEnter={stop}
+      onMouseLeave={start}
+      onFocus={stop}
+      onBlur={start}
+      className={cn(
+        "sf-toast pointer-events-auto flex items-start gap-3 rounded-lg border bg-surface px-4 py-3 text-foreground shadow-pop",
+        error ? "border-danger/50" : "border-success/50",
+      )}
+    >
+      {error ? (
+        <AlertCircle aria-hidden className="mt-0.5 size-5 shrink-0 text-danger" />
+      ) : (
+        <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
+      )}
+      <p className="flex-1 text-sm font-medium">{item.message}</p>
+      <button
+        type="button"
+        onClick={() => onDismiss(item.id)}
+        aria-label="Dismiss notification"
+        className="-m-2 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -17,41 +67,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const push = useCallback((kind: ToastKind, message: string) => {
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, kind, message }]);
-    setTimeout(() => dismiss(id), kind === "error" ? 6000 : 3500);
-  }, [dismiss]);
+    // Keep the stack short: newest three
+    setToasts((t) => [...t, { id: nextId++, kind, message }].slice(-3));
+  }, []);
 
-  const api: ToastApi = {
-    success: (m) => push("success", m),
-    error: (m) => push("error", m),
-  };
+  const api = useMemo<ToastApi>(
+    () => ({ success: (m) => push("success", m), error: (m) => push("error", m) }),
+    [push],
+  );
 
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div
-        className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm"
-        role="status"
-        aria-live="polite"
-      >
+      {/* Sits above the phone checkout bar; bottom-right on larger screens */}
+      <div className="pointer-events-none fixed inset-x-4 bottom-24 z-[100] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:right-4 sm:w-96 lg:bottom-4">
         {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`flex items-start gap-3 rounded-lg border px-4 py-3 shadow-lg bg-white ${
-              t.kind === "error" ? "border-red-200" : "border-green-200"
-            }`}
-          >
-            {t.kind === "error" ? (
-              <AlertCircle className="h-5 w-5 text-red-600 shrink-0" />
-            ) : (
-              <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
-            )}
-            <p className="text-sm text-gray-800 flex-1">{t.message}</p>
-            <button onClick={() => dismiss(t.id)} aria-label="Dismiss notification">
-              <X className="h-4 w-4 text-gray-400" />
-            </button>
-          </div>
+          <Toast key={t.id} item={t} onDismiss={dismiss} />
         ))}
       </div>
     </ToastContext.Provider>
