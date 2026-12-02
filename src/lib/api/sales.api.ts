@@ -11,6 +11,8 @@ interface CreateSaleData {
   discount?: number;
   discountType?: 'AMOUNT' | 'PERCENTAGE';
   paymentMethod: 'CASH' | 'TRANSFER' | 'POS';
+  /** Cash sales only: cash the customer handed over */
+  amountTendered?: number;
   customerName?: string;
   customerPhone?: string;
   notes?: string;

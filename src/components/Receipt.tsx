@@ -1,173 +1,111 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { forwardRef } from "react";
-import { format } from "date-fns";
 import Barcode from "react-barcode";
 import { useSettings } from "@/hooks/useSettings";
+import { formatDateTime, formatNaira, label, PAYMENT_LABELS } from "@/lib/format";
+import type { BusinessSettings, Sale } from "@/types";
 
 interface ReceiptProps {
-  sale: any;
+  sale: Sale;
+  /** Preview only: show these details instead of the saved settings. */
+  settings?: BusinessSettings;
 }
 
-const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(({ sale }, ref) => {
-  const { settings } = useSettings();
+const rule = "my-2 border-t border-dashed border-black";
+
+/**
+ * 80mm thermal receipt. Pure black on white (thermal printers drop greys),
+ * 72mm wide, two-line item rows so long names never get squeezed.
+ */
+const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(function Receipt({ sale, settings: override }, ref) {
+  const saved = useSettings().settings;
+  const settings = override ?? saved;
   const footerLines = settings.receiptFooter
     .split("\n")
-    .map((line) => line.trim())
+    .map((l) => l.trim())
     .filter(Boolean);
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: "NGN",
-      minimumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  const formatDate = (dateString: string) => {
-    return format(new Date(dateString), "MMM dd, yyyy HH:mm:ss");
-  };
+  const discount = Number(sale.discount);
+  const tendered = sale.amountTendered != null ? Number(sale.amountTendered) : null;
+  const change = sale.changeGiven != null ? Number(sale.changeGiven) : null;
 
   return (
-    <div ref={ref} className="bg-white p-8 max-w-sm mx-auto font-mono text-sm">
-      {/* Header */}
-      <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold mb-2 uppercase">{settings.businessName}</h1>
-        {settings.address && <p className="text-xs">{settings.address}</p>}
-        {settings.phone && <p className="text-xs">Phone: {settings.phone}</p>}
-        {settings.email && <p className="text-xs">Email: {settings.email}</p>}
+    <div
+      ref={ref}
+      className="receipt mx-auto w-[72mm] bg-white px-[2mm] py-[4mm] text-[12px] leading-snug text-black"
+      style={{ color: "#000", background: "#fff" }}
+    >
+      <div className="text-center">
+        <p className="text-lg font-extrabold uppercase leading-tight">{settings.businessName}</p>
+        {settings.address && <p>{settings.address}</p>}
+        {settings.phone && <p>Tel: {settings.phone}</p>}
+        {settings.email && <p>{settings.email}</p>}
       </div>
 
-      {/* Divider */}
-      <div className="border-t-2 border-dashed border-gray-400 my-4"></div>
+      <div className={rule} />
 
-      {/* Invoice Info */}
-      <div className="mb-4 space-y-1">
-        <div className="flex justify-between">
-          <span className="font-bold">INVOICE:</span>
-          <span>{sale.invoiceNumber}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="font-bold">DATE:</span>
-          <span>{formatDate(sale.createdAt)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="font-bold">CASHIER:</span>
-          <span>{sale.cashier.name}</span>
-        </div>
-        {sale.customerName && (
-          <div className="flex justify-between">
-            <span className="font-bold">CUSTOMER:</span>
-            <span>{sale.customerName}</span>
-          </div>
-        )}
-        {sale.customerPhone && (
-          <div className="flex justify-between">
-            <span className="font-bold">PHONE:</span>
-            <span>{sale.customerPhone}</span>
-          </div>
-        )}
+      <dl className="space-y-0.5">
+        <Row k="Receipt" v={sale.invoiceNumber} />
+        <Row k="Date" v={formatDateTime(sale.createdAt)} />
+        <Row k="Served by" v={sale.cashier.name} />
+        {sale.customerName && <Row k="Customer" v={sale.customerName} />}
+        {sale.customerPhone && <Row k="Phone" v={sale.customerPhone} />}
+      </dl>
+
+      <div className={rule} />
+
+      <ul className="space-y-1.5">
+        {sale.items.map((item, i) => (
+          <li key={i}>
+            <p className="font-bold">{item.product.name}</p>
+            <p className="flex justify-between tabular-nums">
+              <span>
+                {item.quantity} × {formatNaira(item.unitPrice)}
+              </span>
+              <span className="font-bold">{formatNaira(item.subtotal)}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+
+      <div className={rule} />
+
+      <dl className="space-y-0.5">
+        <Row k="Subtotal" v={formatNaira(sale.subtotal)} />
+        {discount > 0 && <Row k="Discount" v={`-${formatNaira(discount)}`} />}
+      </dl>
+      <p className="mt-1 flex items-baseline justify-between border-y-2 border-black py-1 text-xl font-extrabold tabular-nums">
+        <span>Total</span>
+        <span>{formatNaira(sale.total)}</span>
+      </p>
+      <dl className="mt-1 space-y-0.5">
+        <Row k="Paid by" v={label(PAYMENT_LABELS, sale.paymentMethod)} />
+        {tendered !== null && <Row k="Cash received" v={formatNaira(tendered)} />}
+        {change !== null && change > 0 && <Row k="Change" v={formatNaira(change)} bold />}
+      </dl>
+
+      <div className="my-3 flex justify-center">
+        <Barcode value={sale.invoiceNumber} width={1.4} height={36} fontSize={11} background="#ffffff" lineColor="#000000" />
       </div>
 
-      {/* Divider */}
-      <div className="border-t-2 border-dashed border-gray-400 my-4"></div>
-
-      {/* Items */}
-      <div className="mb-4">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-gray-400">
-              <th className="text-left pb-2">ITEM</th>
-              <th className="text-center pb-2">QTY</th>
-              <th className="text-right pb-2">PRICE</th>
-              <th className="text-right pb-2">TOTAL</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sale.items.map((item: any, index: number) => (
-              <tr key={index} className="border-b border-gray-200">
-                <td className="py-2">
-                  <div>
-                    <div className="font-medium">{item.product.name}</div>
-                    <div className="text-gray-600 text-xs">
-                      {item.product.sku}
-                    </div>
-                  </div>
-                </td>
-                <td className="text-center py-2">{item.quantity}</td>
-                <td className="text-right py-2">
-                  {formatCurrency(Number(item.unitPrice))}
-                </td>
-                <td className="text-right py-2 font-medium">
-                  {formatCurrency(Number(item.subtotal))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Divider */}
-      <div className="border-t-2 border-dashed border-gray-400 my-4"></div>
-
-      {/* Totals */}
-      <div className="space-y-2 mb-4">
-        <div className="flex justify-between text-sm">
-          <span>SUBTOTAL:</span>
-          <span>{formatCurrency(Number(sale.subtotal))}</span>
-        </div>
-
-        {Number(sale.discount) > 0 && (
-          <div className="flex justify-between text-sm">
-            <span>DISCOUNT:</span>
-            <span>-{formatCurrency(Number(sale.discount))}</span>
-          </div>
-        )}
-
-        <div className="flex justify-between text-lg font-bold border-t-2 border-gray-400 pt-2">
-          <span>TOTAL:</span>
-          <span>{formatCurrency(Number(sale.total))}</span>
-        </div>
-
-        <div className="flex justify-between text-sm">
-          <span>PAYMENT METHOD:</span>
-          <span className="font-medium">{sale.paymentMethod}</span>
-        </div>
-      </div>
-
-      {/* Barcode */}
-      <div className="flex justify-center my-6">
-        <Barcode
-          value={sale.invoiceNumber}
-          width={1.5}
-          height={40}
-          fontSize={12}
-          background="#ffffff"
-          lineColor="#000000"
-        />
-      </div>
-
-      {/* Footer */}
-      <div className="text-center text-xs mt-6 space-y-1">
+      <div className="space-y-0.5 text-center">
         {footerLines.map((line, i) => (
           <p key={i} className={i === 0 ? "font-bold" : undefined}>
             {line}
           </p>
         ))}
       </div>
-
-      {/* Divider */}
-      <div className="border-t-2 border-dashed border-gray-400 my-4"></div>
-
-      <div className="text-center text-xs text-gray-600">
-        <p>Powered by Abit</p>
-        <p>www.abithub.tech</p>
-      </div>
     </div>
   );
 });
 
-Receipt.displayName = "Receipt";
+function Row({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
+  return (
+    <div className={`flex justify-between gap-3 tabular-nums ${bold ? "font-extrabold" : ""}`}>
+      <dt>{k}</dt>
+      <dd className="text-right">{v}</dd>
+    </div>
+  );
+}
 
 export default Receipt;

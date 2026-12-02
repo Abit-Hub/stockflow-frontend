@@ -1,62 +1,84 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { PackagePlus, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
-import Pagination from "@/components/ui/Pagination";
-import { productsApi, categoriesApi, stockApi } from "@/lib/api";
-import { Product } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
-import { useToast } from "@/components/ui/Toast";
+import { categoriesApi, productsApi, stockApi } from "@/lib/api";
+import { formatNaira, formatNumber } from "@/lib/format";
+import { cn, getApiError } from "@/lib/utils";
+import type { Category, Product } from "@/types";
 import {
-  Plus,
-  Search,
-  Edit,
-  Package,
-  AlertTriangle,
-  CheckCircle,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+  Alert,
+  Badge,
+  Button,
+  Card,
+  DataTable,
+  EmptyState,
+  Field,
+  FilterChips,
+  IconButton,
+  Input,
+  Modal,
+  MoneyInput,
+  PageHeader,
+  Pagination,
+  SearchInput,
+  SegmentedControl,
+  Select,
+  Textarea,
+  useToast,
+  type Column,
+} from "@/components/ui";
+import { Package } from "lucide-react";
+
+const PAGE_SIZE = 20;
+
+type Dialog =
+  | { kind: "create" }
+  | { kind: "edit"; product: Product }
+  | { kind: "restock"; product: Product }
+  | { kind: "adjust"; product: Product }
+  | null;
 
 export default function ProductsPage() {
+  return (
+    <Suspense>
+      <Products />
+    </Suspense>
+  );
+}
+
+function StockBadge({ p }: { p: Product }) {
+  if (p.quantity <= 0) return <Badge tone="danger">Out of stock</Badge>;
+  if (p.quantity <= p.reorderLevel) return <Badge tone="warning">{p.quantity} left</Badge>;
+  return <span className="tabular-nums">{formatNumber(p.quantity)}</span>;
+}
+
+function Products() {
+  const toast = useToast();
   const { user } = useAuth();
-  // Cashiers can browse products but not see costs or change catalog/stock
+  const params = useSearchParams();
   const canManage = user?.role === "OWNER" || user?.role === "MANAGER";
+
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [showLowStock, setShowLowStock] = useState(false);
-
-  // Modal states
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [showRestockModal, setShowRestockModal] = useState(false);
-  const [showAdjustModal, setShowAdjustModal] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-
-  // Server-side paging/search/filter state
-  const PAGE_SIZE = 20;
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [stock, setStock] = useState<"all" | "low">(params.get("stock") === "low" ? "low" : "all");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-  const [isFetching, setIsFetching] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const debouncedSearch = useDebounce(searchQuery);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const debouncedSearch = useDebounce(search);
   const requestId = useRef(0);
 
-  // Categories load once (they populate the filter chips)
-  useEffect(() => {
-    categoriesApi
-      .getAll()
-      .then((res) => setCategories(res.data.categories))
-      .catch(() => {});
-  }, []);
-
-  const loadData = useCallback(async () => {
-    const id = ++requestId.current; // ignore out-of-order responses
-    setIsFetching(true);
+  const load = useCallback(async () => {
+    const id = ++requestId.current;
+    setFetching(true);
     setLoadError("");
     try {
       const res = await productsApi.getAll({
@@ -64,931 +86,390 @@ export default function ProductsPage() {
         page,
         limit: PAGE_SIZE,
         search: debouncedSearch.trim() || undefined,
-        categoryId: selectedCategory || undefined,
-        lowStock: showLowStock || undefined,
+        categoryId: category === "all" ? undefined : category,
+        lowStock: stock === "low" || undefined,
       });
       if (id !== requestId.current) return;
       setProducts(res.data.products);
       setTotal(res.data.pagination.total);
-    } catch (error) {
-      if (id !== requestId.current) return;
-      console.error("Failed to load products:", error);
-      setLoadError("Could not load products. Check your connection and try again.");
+    } catch (err) {
+      if (id === requestId.current) setLoadError(getApiError(err));
     } finally {
       if (id === requestId.current) {
-        setIsFetching(false);
-        setIsLoading(false);
+        setFetching(false);
+        setLoading(false);
       }
     }
-  }, [page, debouncedSearch, selectedCategory, showLowStock]);
+  }, [page, debouncedSearch, category, stock]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    load();
+  }, [load]);
 
-  // Any filter change goes back to the first page
-  const changeFilter = (apply: () => void) => {
+  useEffect(() => {
+    categoriesApi
+      .getAll()
+      .then((r) => setCategories(r.data.categories))
+      .catch(() => toast.error("Could not load categories."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Dashboard "Restock" links arrive as ?restock=<product id>
+  const restockId = params.get("restock");
+  useEffect(() => {
+    if (!restockId || !canManage) return;
+    productsApi
+      .getById(restockId)
+      .then((r) => setDialog({ kind: "restock", product: r.data.product }))
+      .catch(() => toast.error("That product could not be found."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restockId, canManage]);
+
+  const change = (apply: () => void) => {
     apply();
     setPage(1);
   };
-
-  const filteredProducts = products;
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: "NGN",
-      minimumFractionDigits: 0,
-    }).format(amount);
+  const done = (message?: string) => {
+    setDialog(null);
+    if (message) toast.success(message);
+    load();
   };
 
-  const handleEdit = (product: Product) => {
-    setSelectedProduct(product);
-    setShowEditModal(true);
-  };
+  const actions = (p: Product) => (
+    <div className="flex items-center gap-1">
+      <Button variant="soft" size="sm" onClick={() => setDialog({ kind: "restock", product: p })}>
+        <PackagePlus /> Restock
+      </Button>
+      <IconButton aria-label={`Count or write off ${p.name}`} onClick={() => setDialog({ kind: "adjust", product: p })}>
+        <SlidersHorizontal />
+      </IconButton>
+      <IconButton aria-label={`Edit ${p.name}`} onClick={() => setDialog({ kind: "edit", product: p })}>
+        <Pencil />
+      </IconButton>
+    </div>
+  );
 
-  const handleAdjust = (product: Product) => {
-    setSelectedProduct(product);
-    setShowAdjustModal(true);
-  };
-
-  const handleRestock = (product: Product) => {
-    setSelectedProduct(product);
-    setShowRestockModal(true);
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
+  const columns: Column<Product>[] = [
+    {
+      key: "name",
+      header: "Product",
+      cell: (p) => (
+        <div>
+          <p className="font-semibold">{p.name}</p>
+          <p className="text-sm text-muted-foreground">
+            {p.sku} · {p.category.name}
+          </p>
+        </div>
+      ),
+    },
+    { key: "cost", header: "Cost", align: "right", hidden: !canManage, cell: (p) => <span className="tabular-nums">{formatNaira(p.costPrice)}</span> },
+    { key: "price", header: "Price", align: "right", cell: (p) => <span className="font-semibold tabular-nums">{formatNaira(p.sellingPrice)}</span> },
+    { key: "stock", header: "In stock", align: "right", cell: (p) => <StockBadge p={p} /> },
+    { key: "actions", header: "Actions", align: "right", hidden: !canManage, cell: actions },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Products</h1>
-          <p className="text-gray-600 mt-1">Manage your inventory</p>
-        </div>
-        {canManage && (
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            <Plus className="h-5 w-5" />
-            Add Product
-          </button>
-        )}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Products"
+        description={canManage ? "What you sell, what it costs, and how much is left." : "What is in the shop and what it costs."}
+        actions={
+          canManage && (
+            <Button onClick={() => setDialog({ kind: "create" })}>
+              <Plus /> Add product
+            </Button>
+          )
+        }
+      />
+
+      <Card className="space-y-3 p-4">
+        <SearchInput
+          className="sm:max-w-md"
+          aria-label="Search products by name or SKU"
+          placeholder="Search by name or SKU"
+          value={search}
+          onChange={(v) => change(() => setSearch(v))}
+        />
+        <FilterChips
+          label="Category"
+          value={category}
+          onChange={(v) => change(() => setCategory(v))}
+          options={[{ value: "all", label: "All categories" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+        />
+        <FilterChips
+          label="Stock"
+          value={stock}
+          onChange={(v) => change(() => setStock(v))}
+          options={[
+            { value: "all", label: "All stock" },
+            { value: "low", label: "Low or out of stock" },
+          ]}
+        />
+      </Card>
 
       {loadError && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-600">
-          {loadError}{" "}
-          <button className="underline" onClick={loadData}>Retry</button>
-        </div>
+        <Alert tone="danger" title="Could not load products" onRetry={load}>
+          {loadError}
+        </Alert>
       )}
 
-      {/* Filters */}
-      <div className="bg-white p-4 rounded-lg border border-gray-200">
-        <div className="space-y-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search products..."
-              value={searchQuery}
-              onChange={(e) => changeFilter(() => setSearchQuery(e.target.value))}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+      <Card className="overflow-hidden">
+        <DataTable
+          caption="Products"
+          columns={columns}
+          rows={products}
+          rowKey={(p) => p.id}
+          loading={loading}
+          fetching={fetching}
+          empty={
+            <EmptyState
+              icon={<Package />}
+              title={debouncedSearch || category !== "all" || stock === "low" ? "No products match" : "No products yet"}
+              hint={
+                debouncedSearch || category !== "all" || stock === "low"
+                  ? "Try a different search, or show all categories."
+                  : canManage
+                    ? "Add your first product to start selling."
+                    : "A manager needs to add products first."
+              }
+              action={
+                canManage && !debouncedSearch && category === "all" && stock === "all" ? (
+                  <Button onClick={() => setDialog({ kind: "create" })}>
+                    <Plus /> Add product
+                  </Button>
+                ) : undefined
+              }
             />
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              onClick={() => changeFilter(() => setSelectedCategory(""))}
-              className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                !selectedCategory
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              All Categories
-            </button>
-            {categories.map((category) => (
-              <button
-                key={category.id}
-                onClick={() => changeFilter(() => setSelectedCategory(category.id))}
-                className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                  selectedCategory === category.id
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-              >
-                {category.name}
-              </button>
-            ))}
-
-            <button
-              onClick={() => changeFilter(() => setShowLowStock(!showLowStock))}
-              className={`ml-auto px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${
-                showLowStock
-                  ? "bg-orange-100 text-orange-700"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              <AlertTriangle className="h-4 w-4" />
-              Low Stock Only
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Products Table */}
-      <div className={`bg-white rounded-lg border border-gray-200 overflow-x-auto transition-opacity ${isFetching ? "opacity-60" : ""}`}>
-        <table className="w-full min-w-[640px]">
-          <thead className="bg-gray-50 border-b border-gray-200">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Product
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                SKU
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Category
-              </th>
-              {canManage && (
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                  Cost Price
-                </th>
-              )}
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Selling Price
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Stock
-              </th>
-              {canManage && (
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">
-                  Actions
-                </th>
-              )}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200">
-            {filteredProducts.map((product) => (
-              <tr key={product.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4">
-                  <p className="font-medium text-gray-900">{product.name}</p>
-                  {product.description && (
-                    <p className="text-sm text-gray-500 line-clamp-1">
-                      {product.description}
-                    </p>
-                  )}
-                </td>
-                <td className="px-6 py-4 text-sm text-gray-900">
-                  {product.sku}
-                </td>
-                <td className="px-6 py-4">
-                  <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded">
-                    {product.category.name}
-                  </span>
-                </td>
-                {canManage && (
-                  <td className="px-6 py-4 text-sm text-gray-900">
-                    {formatCurrency(Number(product.costPrice))}
-                  </td>
-                )}
-                <td className="px-6 py-4 text-sm font-medium text-gray-900">
-                  {formatCurrency(Number(product.sellingPrice))}
-                </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`font-medium ${
-                        product.quantity <= product.reorderLevel
-                          ? "text-orange-600"
-                          : "text-gray-900"
-                      }`}
-                    >
-                      {product.quantity}
-                    </span>
-                    {product.quantity <= product.reorderLevel && (
-                      <AlertTriangle className="h-4 w-4 text-orange-600" />
-                    )}
-                  </div>
-                </td>
-                {canManage && (
-                <td className="px-6 py-4 text-right space-x-2">
-                  <button
-                    onClick={() => handleRestock(product)}
-                    className="text-green-600 hover:text-green-700"
-                    title="Restock"
-                  >
-                    <Package className="h-5 w-5" />
-                  </button>
-                  <button
-                    onClick={() => handleAdjust(product)}
-                    className="text-orange-600 hover:text-orange-700"
-                    title="Adjust stock (count / write-off)"
-                    aria-label={`Adjust stock for ${product.name}`}
-                  >
-                    <SlidersHorizontal className="h-5 w-5" />
-                  </button>
-                  <button
-                    onClick={() => handleEdit(product)}
-                    className="text-blue-600 hover:text-blue-700"
-                    title="Edit"
-                  >
-                    <Edit className="h-5 w-5" />
-                  </button>
-                </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {filteredProducts.length === 0 && !isFetching && (
-          <div className="text-center py-12">
-            <Package className="h-12 w-12 text-gray-300 mx-auto mb-2" />
-            <p className="text-gray-500">No products found</p>
-          </div>
-        )}
-
-        <Pagination
-          page={page}
-          limit={PAGE_SIZE}
-          total={total}
-          disabled={isFetching}
-          onPageChange={setPage}
+          }
+          card={(p) => (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">{p.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {p.sku} · {p.category.name}
+                  </p>
+                </div>
+                <p className="shrink-0 font-display text-lg font-extrabold tabular-nums">{formatNaira(p.sellingPrice)}</p>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 space-y-0.5 text-sm">
+                  <p>
+                    <StockBadge p={p} />
+                    {p.quantity > p.reorderLevel && <span className="text-muted-foreground"> in stock</span>}
+                  </p>
+                  {canManage && <p className="text-muted-foreground">Cost {formatNaira(p.costPrice)}</p>}
+                </div>
+                {canManage && actions(p)}
+              </div>
+            </div>
+          )}
         />
-      </div>
+        <Pagination page={page} limit={PAGE_SIZE} total={total} onPageChange={setPage} disabled={fetching} />
+      </Card>
 
-      {/* Create Product Modal */}
-      {showCreateModal && (
-        <CreateProductModal
-          categories={categories}
-          onClose={() => setShowCreateModal(false)}
-          onSuccess={() => {
-            setShowCreateModal(false);
-            loadData();
-          }}
-        />
+      {dialog?.kind === "create" && <ProductForm categories={categories} onClose={() => setDialog(null)} onDone={() => done("Product added")} />}
+      {dialog?.kind === "edit" && (
+        <ProductForm product={dialog.product} categories={categories} onClose={() => setDialog(null)} onDone={() => done("Product updated")} />
       )}
-
-      {/* Edit Product Modal */}
-      {showEditModal && selectedProduct && (
-        <EditProductModal
-          product={selectedProduct}
-          categories={categories}
-          onClose={() => {
-            setShowEditModal(false);
-            setSelectedProduct(null);
-          }}
-          onSuccess={() => {
-            setShowEditModal(false);
-            setSelectedProduct(null);
-            loadData();
-          }}
-        />
+      {dialog?.kind === "restock" && (
+        <RestockForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${n}`)} />
       )}
-
-      {/* Restock Modal */}
-      {showAdjustModal && selectedProduct && (
-        <AdjustStockModal
-          product={selectedProduct}
-          onClose={() => {
-            setShowAdjustModal(false);
-            setSelectedProduct(null);
-          }}
-          onSuccess={() => {
-            setShowAdjustModal(false);
-            setSelectedProduct(null);
-            loadData();
-          }}
-        />
-      )}
-
-      {showRestockModal && selectedProduct && (
-        <RestockModal
-          product={selectedProduct}
-          onClose={() => {
-            setShowRestockModal(false);
-            setSelectedProduct(null);
-          }}
-          onSuccess={() => {
-            setShowRestockModal(false);
-            setSelectedProduct(null);
-            loadData();
-          }}
-        />
+      {dialog?.kind === "adjust" && (
+        <AdjustForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${n}`)} />
       )}
     </div>
   );
 }
 
-// Create Product Modal Component
-function CreateProductModal({
+/* ---------- Add / edit ---------- */
+
+function ProductForm({
+  product,
   categories,
   onClose,
-  onSuccess,
+  onDone,
 }: {
-  categories: any[];
+  product?: Product;
+  categories: Category[];
   onClose: () => void;
-  onSuccess: () => void;
+  onDone: () => void;
 }) {
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    categoryId: "",
-    costPrice: "",
-    sellingPrice: "",
+  const editing = !!product;
+  const [f, setF] = useState({
+    name: product?.name ?? "",
+    description: product?.description ?? "",
+    categoryId: product?.category.id ?? "",
+    costPrice: product?.costPrice ? String(Number(product.costPrice)) : "",
+    sellingPrice: product ? String(Number(product.sellingPrice)) : "",
     quantity: "",
-    reorderLevel: "5",
+    reorderLevel: String(product?.reorderLevel ?? 5),
   });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setF((s) => ({ ...s, [k]: e.target.value }));
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const cost = Number(f.costPrice);
+  const price = Number(f.sellingPrice);
+  const belowCost = f.costPrice !== "" && f.sellingPrice !== "" && price < cost;
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    setIsSubmitting(true);
-
+    setBusy(true);
     try {
-      await productsApi.create({
-        name: formData.name,
-        description: formData.description || undefined,
-        categoryId: formData.categoryId,
-        costPrice: Number(formData.costPrice),
-        sellingPrice: Number(formData.sellingPrice),
-        quantity: Number(formData.quantity),
-        reorderLevel: Number(formData.reorderLevel),
-      });
-      onSuccess();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to create product");
+      const base = {
+        name: f.name.trim(),
+        description: f.description.trim() || undefined,
+        categoryId: f.categoryId,
+        costPrice: cost,
+        sellingPrice: price,
+        reorderLevel: Number(f.reorderLevel),
+      };
+      if (editing) await productsApi.update(product.id, base);
+      else await productsApi.create({ ...base, quantity: Number(f.quantity || 0) });
+      onDone();
+    } catch (err) {
+      setError(getApiError(err));
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-xl font-semibold text-gray-900">
-            Add New Product
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
+    <Modal open onOpenChange={(o) => !o && onClose()} title={editing ? "Edit product" : "Add product"} description={editing ? product.sku : "The SKU and barcode are made for you."} size="lg">
+      <form onSubmit={submit} className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <Field label="Product name" required>
+          <Input value={f.name} onChange={set("name")} required maxLength={120} data-autofocus />
+        </Field>
+        <Field label="Category" required>
+          <Select value={f.categoryId} onChange={set("categoryId")} required>
+            <option value="">Choose a category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Cost price" hint="What you pay per unit." required>
+            <MoneyInput value={f.costPrice} onChange={set("costPrice")} required />
+          </Field>
+          <Field
+            label="Selling price"
+            required
+            error={belowCost ? "This is lower than the cost price, so each sale loses money." : undefined}
           >
-            <X className="h-6 w-6" />
-          </button>
+            <MoneyInput value={f.sellingPrice} onChange={set("sellingPrice")} required />
+          </Field>
         </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {!editing && (
+            <Field label="Starting stock" hint="Units on the shelf now.">
+              <Input type="number" inputMode="numeric" min={0} step={1} value={f.quantity} onChange={set("quantity")} />
+            </Field>
           )}
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Product Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) =>
-                  setFormData({ ...formData, name: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Description
-              </label>
-              <textarea
-                value={formData.description}
-                onChange={(e) =>
-                  setFormData({ ...formData, description: e.target.value })
-                }
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Category *
-              </label>
-              <select
-                required
-                value={formData.categoryId}
-                onChange={(e) =>
-                  setFormData({ ...formData, categoryId: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select category</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Cost Price (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                step="0.01"
-                value={formData.costPrice}
-                onChange={(e) =>
-                  setFormData({ ...formData, costPrice: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Selling Price (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                step="0.01"
-                value={formData.sellingPrice}
-                onChange={(e) =>
-                  setFormData({ ...formData, sellingPrice: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Initial Quantity *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={formData.quantity}
-                onChange={(e) =>
-                  setFormData({ ...formData, quantity: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Reorder Level *
-              </label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={formData.reorderLevel}
-                onChange={(e) =>
-                  setFormData({ ...formData, reorderLevel: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400"
-            >
-              {isSubmitting ? "Creating..." : "Create Product"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          <Field label="Reorder level" hint="You are warned when stock falls to this.">
+            <Input type="number" inputMode="numeric" min={0} step={1} value={f.reorderLevel} onChange={set("reorderLevel")} />
+          </Field>
+        </div>
+        <Field label="Notes (optional)">
+          <Textarea value={f.description} onChange={set("description")} rows={2} maxLength={300} />
+        </Field>
+        <FormButtons busy={busy} onClose={onClose} submit={editing ? "Save changes" : "Add product"} />
+      </form>
+    </Modal>
   );
 }
 
-// Edit Product Modal Component
-function EditProductModal({
-  product,
-  categories,
-  onClose,
-  onSuccess,
-}: {
-  product: Product;
-  categories: any[];
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const [formData, setFormData] = useState({
-    name: product.name,
-    description: product.description || "",
-    categoryId: product.category.id,
-    costPrice: product.costPrice,
-    sellingPrice: product.sellingPrice,
-    reorderLevel: product.reorderLevel.toString(),
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState("");
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setIsSubmitting(true);
-
-    try {
-      await productsApi.update(product.id, {
-        name: formData.name,
-        description: formData.description || undefined,
-        categoryId: formData.categoryId,
-        costPrice: Number(formData.costPrice),
-        sellingPrice: Number(formData.sellingPrice),
-        reorderLevel: Number(formData.reorderLevel),
-      });
-      onSuccess();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to update product");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
+function FormButtons({ busy, onClose, submit, disabled }: { busy: boolean; onClose: () => void; submit: string; disabled?: boolean }) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">
-              Edit Product
-            </h2>
-            <p className="text-sm text-gray-500 mt-1">SKU: {product.sku}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            <X className="h-6 w-6" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Product Name *
-              </label>
-              <input
-                type="text"
-                required
-                value={formData.name}
-                onChange={(e) =>
-                  setFormData({ ...formData, name: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Description
-              </label>
-              <textarea
-                value={formData.description}
-                onChange={(e) =>
-                  setFormData({ ...formData, description: e.target.value })
-                }
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Category *
-              </label>
-              <select
-                required
-                value={formData.categoryId}
-                onChange={(e) =>
-                  setFormData({ ...formData, categoryId: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Cost Price (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                step="0.01"
-                value={formData.costPrice}
-                onChange={(e) =>
-                  setFormData({ ...formData, costPrice: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Selling Price (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                step="0.01"
-                value={formData.sellingPrice}
-                onChange={(e) =>
-                  setFormData({ ...formData, sellingPrice: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Reorder Level *
-              </label>
-              <input
-                type="number"
-                required
-                min="1"
-                value={formData.reorderLevel}
-                onChange={(e) =>
-                  setFormData({ ...formData, reorderLevel: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="col-span-2 bg-gray-50 p-3 rounded-lg">
-              <p className="text-sm text-gray-600">
-                Current Stock:{" "}
-                <span className="font-medium">{product.quantity} units</span>
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                Use the Restock button to add more inventory
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400"
-            >
-              {isSubmitting ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
-        </form>
-      </div>
+    <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
+      <Button variant="secondary" onClick={onClose} disabled={busy}>
+        Cancel
+      </Button>
+      <Button type="submit" loading={busy} disabled={disabled}>
+        {submit}
+      </Button>
     </div>
   );
 }
 
-// Restock Modal Component
-function RestockModal({
-  product,
-  onClose,
-  onSuccess,
-}: {
-  product: Product;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
+/* ---------- Restock ---------- */
+
+function RestockForm({ product, onClose, onDone }: { product: Product; onClose: () => void; onDone: (newTotal: number) => void }) {
   const [quantity, setQuantity] = useState("");
-  const [costPrice, setCostPrice] = useState(product.costPrice);
+  const [costPrice, setCostPrice] = useState(product.costPrice ? String(Number(product.costPrice)) : "");
   const [notes, setNotes] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setIsSubmitting(true);
+  const qty = Number(quantity);
+  const valid = quantity !== "" && Number.isInteger(qty) && qty > 0;
+  const newTotal = product.quantity + (valid ? qty : 0);
 
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!valid) return;
+    setBusy(true);
+    setError("");
     try {
-      await stockApi.restock({
-        productId: product.id,
-        quantity: Number(quantity),
-        costPrice: Number(costPrice),
-        notes: notes || undefined,
-      });
-      onSuccess();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to restock");
+      await stockApi.restock({ productId: product.id, quantity: qty, costPrice: Number(costPrice), notes: notes.trim() || undefined });
+      onDone(newTotal);
+    } catch (err) {
+      setError(getApiError(err));
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const newTotal = product.quantity + Number(quantity || 0);
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg max-w-md w-full">
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-xl font-semibold text-gray-900">
-            Restock Product
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            <X className="h-6 w-6" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
-
-          <div className="bg-gray-50 p-4 rounded-lg">
-            <p className="font-medium text-gray-900">{product.name}</p>
-            <p className="text-sm text-gray-500">SKU: {product.sku}</p>
-            <p className="text-sm text-gray-600 mt-2">
-              Current Stock:{" "}
-              <span className="font-medium">{product.quantity} units</span>
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Quantity to Add *
-            </label>
-            <input
-              type="number"
-              required
-              min="1"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="Enter quantity"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Cost Price (₦)
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={costPrice}
-              onChange={(e) => setCostPrice(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <p className="text-xs text-gray-500 mt-1">
-              Leave unchanged to use current cost price
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Notes
-            </label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="e.g., New shipment from supplier"
-            />
-          </div>
-
-          {quantity && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-              <p className="text-sm text-blue-900">
-                New Total: <span className="font-bold">{newTotal} units</span>
-              </p>
-            </div>
-          )}
-
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-gray-400"
-            >
-              {isSubmitting ? "Restocking..." : "Restock"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Restock" description={product.name} size="md">
+      <form onSubmit={submit} className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <Field label="Units received" required>
+          <Input type="number" inputMode="numeric" min={1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} required data-autofocus />
+        </Field>
+        <Field label="Cost price per unit" hint="Update this if the supplier price changed." required>
+          <MoneyInput value={costPrice} onChange={(e) => setCostPrice(e.target.value)} required />
+        </Field>
+        <Field label="Notes (optional)">
+          <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Supplier, invoice number" maxLength={200} />
+        </Field>
+        <p className="rounded-md bg-surface-2 px-3 py-2 tabular-nums" role="status">
+          Stock: {formatNumber(product.quantity)} → <strong className={cn(valid && "text-success-soft-foreground")}>{formatNumber(newTotal)}</strong>
+        </p>
+        <FormButtons busy={busy} onClose={onClose} submit="Add to stock" disabled={!valid} />
+      </form>
+    </Modal>
   );
 }
 
+/* ---------- Count / write off ---------- */
 
-const WRITE_OFF_REASONS = [
-  "Damaged goods",
-  "Expired",
-  "Lost or stolen",
-  "Used in-house",
-  "Supplier return",
-];
+const WRITE_OFF_REASONS = ["Damaged goods", "Expired", "Lost or stolen", "Used in-house", "Supplier return"];
 
-// Stock count: set the real counted total. Write-off: remove units with a reason.
-function AdjustStockModal({
-  product,
-  onClose,
-  onSuccess,
-}: {
-  product: Product;
-  onClose: () => void;
-  onSuccess: () => void;
-}) {
-  const toast = useToast();
+function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: () => void; onDone: (newTotal: number) => void }) {
   const [mode, setMode] = useState<"COUNT" | "WRITE_OFF">("COUNT");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState(WRITE_OFF_REASONS[0]);
   const [notes, setNotes] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const qty = quantity === "" ? null : Number(quantity);
-  const validQty =
-    qty !== null && Number.isInteger(qty) && qty >= (mode === "COUNT" ? 0 : 1);
+  const valid = qty !== null && Number.isInteger(qty) && qty >= (mode === "COUNT" ? 0 : 1);
   const tooMany = mode === "WRITE_OFF" && qty !== null && qty > product.quantity;
-  const newTotal =
-    qty === null || !validQty
-      ? null
-      : mode === "COUNT"
-        ? qty
-        : product.quantity - qty;
-  const canSubmit = validQty && !tooMany && !isSubmitting;
+  const newTotal = qty === null || !valid ? null : mode === "COUNT" ? qty : product.quantity - qty;
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSubmit || qty === null) return;
+    if (!valid || tooMany || qty === null || newTotal === null) return;
+    setBusy(true);
     setError("");
-    setIsSubmitting(true);
-
     try {
       await stockApi.adjust({
         productId: product.id,
@@ -997,135 +478,55 @@ function AdjustStockModal({
         reason: mode === "COUNT" ? "Stock count correction" : reason,
         notes: notes.trim() || undefined,
       });
-      toast.success(`${product.name}: stock is now ${newTotal}`);
-      onSuccess();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to adjust stock");
+      onDone(newTotal);
+    } catch (err) {
+      setError(getApiError(err));
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const tab = (active: boolean) =>
-    `flex-1 px-3 py-2 text-sm font-medium rounded-md ${
-      active ? "bg-white shadow text-gray-900" : "text-gray-600 hover:text-gray-900"
-    }`;
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div role="dialog" aria-modal="true" className="bg-white rounded-lg max-w-md w-full">
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-xl font-semibold text-gray-900">Adjust Stock</h2>
-          <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600">
-            <X className="h-6 w-6" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-600">{error}</p>
-            </div>
-          )}
-
-          <div className="bg-gray-50 p-4 rounded-lg">
-            <p className="font-medium text-gray-900">{product.name}</p>
-            <p className="text-sm text-gray-500">SKU: {product.sku}</p>
-            <p className="text-sm text-gray-600 mt-2">
-              Current Stock: <span className="font-medium">{product.quantity} units</span>
-            </p>
-          </div>
-
-          <div className="flex gap-1 p-1 bg-gray-100 rounded-lg">
-            <button type="button" className={tab(mode === "COUNT")}
-              onClick={() => { setMode("COUNT"); setQuantity(""); }}>
-              Stock count
-            </button>
-            <button type="button" className={tab(mode === "WRITE_OFF")}
-              onClick={() => { setMode("WRITE_OFF"); setQuantity(""); }}>
-              Write-off
-            </button>
-          </div>
-
-          <div>
-            <label htmlFor="adjust-qty" className="block text-sm font-medium text-gray-700 mb-1">
-              {mode === "COUNT" ? "Counted quantity *" : "Units to remove *"}
-            </label>
-            <input
-              id="adjust-qty"
-              type="number"
-              required
-              min={mode === "COUNT" ? 0 : 1}
-              step="1"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder={mode === "COUNT" ? "How many are actually on the shelf?" : "How many to remove?"}
-            />
-            {tooMany && (
-              <p className="text-xs text-red-600 mt-1">
-                You only have {product.quantity} in stock.
-              </p>
-            )}
-          </div>
-
-          {mode === "WRITE_OFF" && (
-            <div>
-              <label htmlFor="adjust-reason" className="block text-sm font-medium text-gray-700 mb-1">
-                Reason *
-              </label>
-              <select
-                id="adjust-reason"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {WRITE_OFF_REASONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="adjust-notes" className="block text-sm font-medium text-gray-700 mb-1">
-              Notes
-            </label>
-            <textarea
-              id="adjust-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              maxLength={500}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder={mode === "COUNT" ? "e.g. Monthly stock-take" : "Optional details"}
-            />
-          </div>
-
-          {newTotal !== null && !tooMany && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-              <p className="text-sm text-blue-900">
-                {product.quantity} → <span className="font-bold">{newTotal} units</span>{" "}
-                <span className="text-blue-700">
-                  ({newTotal - product.quantity >= 0 ? "+" : ""}
-                  {newTotal - product.quantity})
-                </span>
-              </p>
-            </div>
-          )}
-
-          <div className="flex gap-3 pt-4">
-            <button type="button" onClick={onClose}
-              className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50">
-              Cancel
-            </button>
-            <button type="submit" disabled={!canSubmit}
-              className="flex-1 px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:bg-gray-400">
-              {isSubmitting ? "Saving..." : mode === "COUNT" ? "Set stock" : "Remove stock"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Count or write off" description={`${product.name} · ${product.quantity} in stock`} size="md">
+      <form onSubmit={submit} className="space-y-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <SegmentedControl
+          label="What are you doing?"
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setQuantity("");
+          }}
+          options={[
+            { value: "COUNT", label: "Stock count" },
+            { value: "WRITE_OFF", label: "Write off" },
+          ]}
+        />
+        <Field
+          label={mode === "COUNT" ? "How many are on the shelf?" : "How many to remove?"}
+          hint={mode === "COUNT" ? "Type what you counted. Stock is set to this number." : undefined}
+          error={tooMany ? `You only have ${product.quantity}.` : undefined}
+          required
+        >
+          <Input type="number" inputMode="numeric" min={mode === "COUNT" ? 0 : 1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} required data-autofocus />
+        </Field>
+        {mode === "WRITE_OFF" && (
+          <Field label="Reason">
+            <Select value={reason} onChange={(e) => setReason(e.target.value)}>
+              {WRITE_OFF_REASONS.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Field label="Notes (optional)">
+          <Input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} />
+        </Field>
+        <p className="rounded-md bg-surface-2 px-3 py-2 tabular-nums" role="status">
+          Stock: {formatNumber(product.quantity)} → <strong>{newTotal === null ? "?" : formatNumber(newTotal)}</strong>
+        </p>
+        <FormButtons busy={busy} onClose={onClose} submit={mode === "COUNT" ? "Save count" : "Write off"} disabled={!valid || tooMany} />
+      </form>
+    </Modal>
   );
 }

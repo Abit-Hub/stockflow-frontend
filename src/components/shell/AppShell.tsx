@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { LogOut, MoreHorizontal, Moon, Store, Sun } from "lucide-react";
 import { Button, Sheet } from "@/components/ui";
-import { DARK_MODE_IN_APP, useTheme } from "@/components/ThemeProvider";
+import { useTheme } from "@/components/ThemeProvider";
 import { FALLBACK_SETTINGS, useSettings } from "@/hooks/useSettings";
 import { cn } from "@/lib/utils";
 import { ROLE_LABELS, label as roleLabel } from "@/lib/format";
@@ -34,7 +34,6 @@ function Brand({ shopName }: { shopName?: string }) {
 
 function ThemeButton({ className }: { className?: string }) {
   const { resolved, setTheme } = useTheme();
-  if (!DARK_MODE_IN_APP) return null;
   const dark = resolved === "dark";
   return (
     <Button

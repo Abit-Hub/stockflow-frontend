@@ -91,6 +91,9 @@ export interface Sale {
   /** Omitted by the API for cashiers (TECHNICIAN) */
   totalProfit?: string;
   paymentMethod: PaymentMethod;
+  /** Cash sales: what the customer handed over and the change given back */
+  amountTendered?: string | null;
+  changeGiven?: string | null;
   customerName?: string;
   customerPhone?: string;
   notes?: string;
@@ -122,8 +125,12 @@ export interface StockLog {
 
 export interface DashboardStats {
   today: { sales: number; profit: number; transactions: number };
+  yesterday: { sales: number; transactions: number };
+  last7Days: Array<{ date: string; sales: number; transactions: number }>;
+  paymentSplit: { CASH: number; TRANSFER: number; POS: number };
   inventory: {
     totalProducts: number;
+    outOfStockCount: number;
     lowStockCount: number;
     lowStockProducts: Array<{ id: string; name: string; sku: string; quantity: number; reorderLevel: number }>;
   };

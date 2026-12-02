@@ -50,11 +50,13 @@ export function Modal({
 }: ModalProps) {
   const body = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
 
   // Land on the first form field; for confirmations land on the first (safe) button.
   // Radix would otherwise focus the Close button in the header.
   const onOpenAutoFocus = (e: Event) => {
     const target =
+      content.current?.querySelector<HTMLElement>("[data-autofocus]") ??
       body.current?.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea") ??
       (alert ? foot.current?.querySelector<HTMLElement>("button") : null);
     if (target) {
@@ -68,6 +70,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="sf-overlay fixed inset-0 z-50 bg-overlay" />
         <Dialog.Content
+          ref={content}
           role={alert ? "alertdialog" : "dialog"}
           onOpenAutoFocus={onOpenAutoFocus}
           className={cn(

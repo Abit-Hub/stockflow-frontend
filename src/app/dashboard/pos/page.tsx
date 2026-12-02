@@ -1,625 +1,429 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScanLine, ShoppingCart, Trash2 } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
-import { productsApi, categoriesApi, salesApi } from "@/lib/api";
-import { Product } from "@/types";
-import { useToast } from "@/components/ui/Toast";
+import { categoriesApi, productsApi, salesApi } from "@/lib/api";
+import { formatNaira, pluralize } from "@/lib/format";
+import { getApiError } from "@/lib/utils";
+import type { Category, Product, Sale } from "@/types";
+import {
+  Alert,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FilterChips,
+  Sheet,
+  SearchInput,
+  Skeleton,
+  useToast,
+} from "@/components/ui";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import PrintReceiptModal from "@/components/PrintReceiptModal";
-import {
-  Search,
-  Plus,
-  Minus,
-  Trash2,
-  ShoppingCart,
-  CheckCircle,
-  Scan,
-  Printer,
-} from "lucide-react";
+import { useCart } from "@/components/pos/cart";
+import { CartLines } from "@/components/pos/CartLines";
+import { ChargeBar } from "@/components/pos/ChargeBar";
+import { PaymentModal, type PaymentResult } from "@/components/pos/PaymentModal";
+import { ProductCard } from "@/components/pos/ProductCard";
+import { SaleDoneModal } from "@/components/pos/SaleDoneModal";
 
-interface CartItem {
-  product: Product;
-  quantity: number;
-}
+const PAGE_SIZE = 40;
+const FLASH_MS = 350;
 
 export default function POSPage() {
   const toast = useToast();
+  const cart = useCart();
+
+  // Catalog (searched on the server, loaded in pages)
   const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("");
-  const [isLoading, setIsLoading] = useState(true);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
-  const [showPrintModal, setShowPrintModal] = useState(false);
-
-  // Checkout form
-  const [discount, setDiscount] = useState(0);
-  const [discountType, setDiscountType] = useState<"AMOUNT" | "PERCENTAGE">(
-    "AMOUNT"
-  );
-  const [paymentMethod, setPaymentMethod] = useState<
-    "CASH" | "TRANSFER" | "POS"
-  >("CASH");
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
-
-  // Success modal
-  const [showSuccess, setShowSuccess] = useState(false);
-  const [lastSale, setLastSale] = useState<any>(null);
-
-  // Catalog is searched on the server and loaded in pages ("Load more")
-  const PAGE_SIZE = 40;
-  const [productPage, setProductPage] = useState(1);
-  const [productTotal, setProductTotal] = useState(0);
-  const [isFetching, setIsFetching] = useState(false);
-  const debouncedSearch = useDebounce(searchQuery);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [search, setSearch] = useState("");
+  const [categoryId, setCategoryId] = useState("all");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const debouncedSearch = useDebounce(search);
   const requestId = useRef(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Dialogs and the sale in progress
+  const [cartOpen, setCartOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastSale, setLastSale] = useState<Sale | null>(null);
+  const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
+  const [scanFeedback, setScanFeedback] = useState<{ text: string; ok: boolean } | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
 
   useEffect(() => {
     categoriesApi
       .getAll()
       .then((res) => setCategories(res.data.categories))
-      .catch(() => toast.error("Could not load categories"));
+      .catch(() => toast.error("Could not load categories."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchProducts = useCallback(
     async (pageToLoad: number) => {
       const id = ++requestId.current; // ignore out-of-order responses
-      setIsFetching(true);
+      setFetching(true);
+      setLoadError(false);
       try {
         const res = await productsApi.getAll({
           isActive: true,
           page: pageToLoad,
           limit: PAGE_SIZE,
           search: debouncedSearch.trim() || undefined,
-          categoryId: selectedCategory || undefined,
+          categoryId: categoryId === "all" ? undefined : categoryId,
         });
         if (id !== requestId.current) return;
-        setProducts((prev) =>
-          pageToLoad === 1 ? res.data.products : [...prev, ...res.data.products]
-        );
-        setProductPage(pageToLoad);
-        setProductTotal(res.data.pagination.total);
-      } catch (error) {
-        if (id !== requestId.current) return;
-        console.error("Failed to load products:", error);
-        toast.error("Could not load products. Check your connection.");
+        setProducts((prev) => (pageToLoad === 1 ? res.data.products : [...prev, ...res.data.products]));
+        setPage(pageToLoad);
+        setTotal(res.data.pagination.total);
+      } catch {
+        if (id === requestId.current) setLoadError(true);
       } finally {
         if (id === requestId.current) {
-          setIsFetching(false);
-          setIsLoading(false);
+          setFetching(false);
+          setLoading(false);
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [debouncedSearch, selectedCategory]
+    [debouncedSearch, categoryId],
   );
 
-  // New search/category => start again from page 1
+  // A new search or category starts again from page 1
   useEffect(() => {
     fetchProducts(1);
   }, [fetchProducts]);
 
-  const loadData = () => fetchProducts(1);
-  const filteredProducts = products;
-  const hasMore = products.length < productTotal;
+  // On a laptop with a keyboard or scanner, start ready to scan. On a phone, don't pop the keyboard.
+  useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches) searchRef.current?.focus();
+  }, []);
 
-  const addToCart = (product: Product) => {
-    const existingItem = cart.find((item) => item.product.id === product.id);
+  /* ---------- adding to the cart ---------- */
 
-    if (existingItem) {
-      // Increase quantity
-      if (existingItem.quantity < product.quantity) {
-        setCart(
-          cart.map((item) =>
-            item.product.id === product.id
-              ? { ...item, quantity: item.quantity + 1 }
-              : item
-          )
-        );
-      } else {
-        toast.error(`Only ${product.quantity} units available in stock`);
-      }
-    } else {
-      // Add new item
-      setCart([...cart, { product, quantity: 1 }]);
-    }
+  const flash = (id: string) => {
+    setFlashId(id);
+    setTimeout(() => setFlashId((cur) => (cur === id ? null : cur)), FLASH_MS);
   };
 
-  const handleBarcodeScan = async (barcode: string) => {
-    setShowBarcodeScanner(false);
+  /** Adds a product and tells the cashier what happened. Returns the message for the scanner. */
+  const addProduct = (product: Product): { ok: boolean; text: string } => {
+    const result = cart.add(product);
+    if (result === "added") {
+      flash(product.id);
+      return { ok: true, text: `Added ${product.name}` };
+    }
+    const text =
+      result === "out-of-stock"
+        ? `${product.name} is out of stock`
+        : `Only ${product.quantity} of ${product.name} in stock`;
+    return { ok: false, text };
+  };
 
+  const onCardTap = (product: Product) => {
+    const r = addProduct(product);
+    if (!r.ok) toast.error(r.text);
+  };
+
+  /** Looks a scanned or typed code up and adds the product. */
+  const addByCode = async (code: string): Promise<{ ok: boolean; text: string }> => {
     try {
-      const response = await productsApi.searchByBarcode(barcode);
-      addToCart(response.data.product);
-    } catch (error) {
-      toast.error("Product not found");
+      const res = await productsApi.searchByBarcode(code);
+      return addProduct(res.data.product);
+    } catch {
+      return { ok: false, text: `No product with the code ${code}` };
     }
   };
 
-  const updateQuantity = (productId: string, newQuantity: number) => {
-    const item = cart.find((item) => item.product.id === productId);
-    if (!item) return;
+  const onScannerCode = async (code: string) => {
+    const r = await addByCode(code);
+    setScanFeedback(r);
+  };
 
-    if (newQuantity <= 0) {
-      removeFromCart(productId);
-      return;
+  // Enter in the search box: a scanner "types" the code then presses Enter
+  const onSearchEnter = async () => {
+    const text = search.trim();
+    if (!text || /\s/.test(text) || text.length < 4) return;
+    const r = await addByCode(text);
+    if (r.ok) {
+      setSearch("");
+      toast.success(r.text);
+    } else if (/^\d{6,}$/.test(text)) {
+      toast.error(r.text);
     }
+  };
 
-    if (newQuantity > item.product.quantity) {
-      toast.error(`Only ${item.product.quantity} units available`);
-      return;
+  // A scanner gun with nothing focused: it types the code very fast, then Enter
+  const addByCodeRef = useRef(addByCode);
+  useEffect(() => {
+    addByCodeRef.current = addByCode;
+  });
+  useEffect(() => {
+    const buffer = { text: "", last: 0 };
+    const onKey = async (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (document.querySelector("[role='dialog'], [role='alertdialog']")) return;
+      const now = Date.now();
+      if (now - buffer.last > 100) buffer.text = ""; // a human types slower than a scanner
+      buffer.last = now;
+      if (e.key === "Enter") {
+        const code = buffer.text;
+        buffer.text = "";
+        if (code.length >= 4) {
+          e.preventDefault();
+          const r = await addByCodeRef.current(code);
+          if (r.ok) toast.success(r.text);
+          else toast.error(r.text);
+        }
+      } else if (e.key.length === 1) {
+        buffer.text += e.key;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* ---------- cart actions ---------- */
+
+  const removeLine = (productId: string) => {
+    const removed = cart.remove(productId);
+    if (!removed) return;
+    toast.success(`Removed ${removed.line.product.name}`, {
+      action: { label: "Undo", onClick: () => cart.restore(removed.line, removed.index) },
+    });
+  };
+
+  const openPayment = () => {
+    setCartOpen(false);
+    setPayOpen(true);
+  };
+
+  const checkout = async (p: PaymentResult) => {
+    setSubmitting(true);
+    try {
+      const res = await salesApi.create({
+        items: cart.lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+        discount: p.discount,
+        discountType: p.discountType,
+        paymentMethod: p.paymentMethod,
+        amountTendered: p.amountTendered,
+        customerName: p.customerName,
+        customerPhone: p.customerPhone,
+      });
+      setPayOpen(false);
+      setLastSale(res.data.sale);
+      cart.clear();
+      fetchProducts(1); // stock has changed
+    } catch (err) {
+      toast.error(getApiError(err));
+    } finally {
+      setSubmitting(false);
     }
-
-    setCart(
-      cart.map((item) =>
-        item.product.id === productId
-          ? { ...item, quantity: newQuantity }
-          : item
-      )
-    );
   };
 
-  const removeFromCart = (productId: string) => {
-    setCart(cart.filter((item) => item.product.id !== productId));
+  const newSale = () => {
+    setLastSale(null);
+    if (window.matchMedia("(pointer: fine)").matches) searchRef.current?.focus();
   };
 
-  const clearCart = () => {
-    setCart([]);
-    setDiscount(0);
-    setCustomerName("");
-    setCustomerPhone("");
-  };
+  const inCart = (id: string) => cart.lines.find((l) => l.product.id === id)?.quantity ?? 0;
+  const hasMore = products.length < total;
+  const hasItems = cart.lines.length > 0;
 
-  // Calculate totals
-  const subtotal = cart.reduce(
-    (sum, item) => sum + Number(item.product.sellingPrice) * item.quantity,
-    0
+  /* ---------- the cart as a panel (laptop column and phone sheet) ---------- */
+
+  const cartFooter = (
+    <div className="space-y-3">
+      <div className="flex items-baseline justify-between">
+        <span className="text-muted-foreground">{pluralize(cart.itemCount, "item")}</span>
+        <span className="font-display text-3xl font-extrabold tabular-nums tracking-tight">{formatNaira(cart.subtotal)}</span>
+      </div>
+      <Button block size="lg" disabled={!hasItems} onClick={openPayment}>
+        Charge {formatNaira(cart.subtotal)}
+      </Button>
+    </div>
   );
 
-  const discountAmount =
-    discountType === "PERCENTAGE" ? (subtotal * discount) / 100 : discount;
-
-  const total = subtotal - discountAmount;
-
-  const handleCheckout = async () => {
-    if (cart.length === 0) {
-      toast.error("Cart is empty");
-      return;
-    }
-
-    if (total <= 0) {
-      toast.error("Total must be greater than 0");
-      return;
-    }
-
-    setIsProcessing(true);
-
-    try {
-      const saleData = {
-        items: cart.map((item) => ({
-          productId: item.product.id,
-          quantity: item.quantity,
-        })),
-        discount: discountAmount,
-        discountType,
-        paymentMethod,
-        customerName: customerName || undefined,
-        customerPhone: customerPhone || undefined,
-      };
-
-      const response = await salesApi.create(saleData);
-
-      // Success!
-      setLastSale(response.data.sale);
-      setShowSuccess(true);
-      clearCart();
-
-      // Reload products to update stock
-      await loadData();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to complete sale");
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("en-NG", {
-      style: "currency",
-      currency: "NGN",
-      minimumFractionDigits: 0,
-    }).format(amount);
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
-    );
-  }
-
   return (
-    <div className="h-full">
-      {/* Success Modal */}
-      {showSuccess && lastSale && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-8 max-w-md w-full mx-4">
-            <div className="text-center">
-              <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-green-100 mb-4">
-                <CheckCircle className="h-6 w-6 text-green-600" />
-              </div>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">
-                Sale Completed Successfully!
-              </h3>
-              <p className="text-sm text-gray-500 mb-4">
-                Invoice: {lastSale.invoiceNumber}
-              </p>
-              <div className="bg-gray-50 rounded-lg p-4 mb-6">
-                <p className="text-3xl font-bold text-gray-900">
-                  {formatCurrency(Number(lastSale.total))}
-                </p>
-                {lastSale.totalProfit !== undefined && (
-                  <p className="text-sm text-gray-500 mt-1">
-                    Profit: {formatCurrency(Number(lastSale.totalProfit))}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                <button
-                  onClick={() => {
-                    setShowSuccess(false);
-                    setShowPrintModal(true);
-                  }}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-                >
-                  <Printer className="h-5 w-5" />
-                  Print Receipt
-                </button>
-                <button
-                  onClick={() => setShowSuccess(false)}
-                  className="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-                >
-                  New Sale
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Print Receipt Modal */}
-      {showPrintModal && lastSale && (
-        <PrintReceiptModal
-          sale={lastSale}
-          onClose={() => setShowPrintModal(false)}
-        />
-      )}
-
-      <div className="flex gap-6 h-full">
-        {/* Left Side - Products */}
-        <div className="flex-1 flex flex-col">
-          <div className="mb-6">
-            <h1 className="text-2xl font-bold text-gray-900">Point of Sale</h1>
-            <p className="text-gray-600 mt-1">
-              Search and add products to cart
-            </p>
-          </div>
-
-          {/* Search, Barcode and Filter */}
-          <div className="mb-4 space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search products by name or SKU..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <button
-              onClick={() => setShowBarcodeScanner(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+    <div className="pb-24 lg:grid lg:h-[calc(100dvh-4rem)] lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-6 lg:pb-0">
+      {/* Products */}
+      <section aria-label="Products" className="flex min-h-0 flex-col">
+        <div className="sticky top-14 z-10 -mx-4 space-y-3 bg-background px-4 pb-3 pt-1 sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:px-0 lg:pt-0">
+          <div className="flex gap-2">
+            <SearchInput
+              ref={searchRef}
+              className="min-w-0 flex-1"
+              aria-label="Search products by name, SKU or barcode"
+              placeholder="Search, or scan a barcode"
+              value={search}
+              onChange={setSearch}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void onSearchEnter();
+                }
+              }}
+            />
+            <Button
+              variant="secondary"
+              className="shrink-0"
+              onClick={() => {
+                setScanFeedback(null);
+                setScanOpen(true);
+              }}
             >
-              <Scan className="h-5 w-5" />
-              Scan Barcode
-            </button>
-
-            <div className="flex gap-2 flex-wrap">
-              <button
-                onClick={() => setSelectedCategory("")}
-                className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                  !selectedCategory
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                }`}
-              >
-                All
-              </button>
-              {categories.map((category) => (
-                <button
-                  key={category.id}
-                  onClick={() => setSelectedCategory(category.id)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium ${
-                    selectedCategory === category.id
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                  }`}
-                >
-                  {category.name}
-                </button>
-              ))}
-            </div>
+              <ScanLine /> <span className="hidden sm:inline">Scan</span>
+              <span className="sr-only sm:hidden">Scan with camera</span>
+            </Button>
           </div>
-
-          {/* Products Grid */}
-          <div className="flex-1 overflow-y-auto">
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {filteredProducts.map((product) => (
-                <button
-                  key={product.id}
-                  onClick={() => addToCart(product)}
-                  disabled={product.quantity === 0}
-                  className="bg-white border border-gray-200 rounded-lg p-4 hover:border-blue-500 hover:shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed text-left"
-                >
-                  <div className="mb-2">
-                    <p className="font-medium text-gray-900 line-clamp-2">
-                      {product.name}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">{product.sku}</p>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-lg font-bold text-gray-900">
-                        {formatCurrency(Number(product.sellingPrice))}
-                      </p>
-                      <p
-                        className={`text-xs ${
-                          product.quantity <= product.reorderLevel
-                            ? "text-orange-600 font-medium"
-                            : "text-gray-500"
-                        }`}
-                      >
-                        Stock: {product.quantity}
-                      </p>
-                    </div>
-                    <Plus className="h-5 w-5 text-blue-600" />
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {filteredProducts.length === 0 && !isFetching && (
-              <div className="text-center py-12">
-                <p className="text-gray-500">No products found</p>
-              </div>
-            )}
-
-            {hasMore && (
-              <div className="text-center pt-4">
-                <button
-                  onClick={() => fetchProducts(productPage + 1)}
-                  disabled={isFetching}
-                  className="px-6 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                >
-                  {isFetching
-                    ? "Loading..."
-                    : `Load more (${productTotal - products.length} remaining)`}
-                </button>
-              </div>
-            )}
-          </div>
+          <FilterChips
+            label="Category"
+            value={categoryId}
+            onChange={setCategoryId}
+            options={[{ value: "all", label: "All items" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+          />
         </div>
 
-        {/* Right Side - Cart */}
-        <div className="w-96 bg-white border border-gray-200 rounded-lg flex flex-col">
-          <div className="p-4 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">Cart</h2>
-              <span className="bg-blue-100 text-blue-600 px-2 py-1 rounded-full text-sm font-medium">
-                {cart.length} items
-              </span>
+        <div className="min-h-0 flex-1 lg:overflow-y-auto lg:pr-1">
+          {loadError && (
+            <Alert tone="danger" title="Could not load products" onRetry={() => fetchProducts(1)} className="mb-3">
+              Check your connection and try again.
+            </Alert>
+          )}
+
+          {loading ? (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-32 rounded-lg" />
+              ))}
             </div>
-          </div>
-
-          {/* Cart Items */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {cart.length === 0 ? (
-              <div className="text-center py-12">
-                <ShoppingCart className="h-12 w-12 text-gray-300 mx-auto mb-2" />
-                <p className="text-gray-500">Cart is empty</p>
-              </div>
-            ) : (
-              cart.map((item) => (
-                <div
-                  key={item.product.id}
-                  className="bg-gray-50 rounded-lg p-3"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex-1">
-                      <p className="font-medium text-gray-900 text-sm">
-                        {item.product.name}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        {item.product.sku}
-                      </p>
-                      <p className="text-sm font-medium text-gray-900 mt-1">
-                        {formatCurrency(Number(item.product.sellingPrice))}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => removeFromCart(item.product.id)}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() =>
-                        updateQuantity(item.product.id, item.quantity - 1)
-                      }
-                      className="p-1 bg-white border border-gray-300 rounded hover:bg-gray-100"
-                    >
-                      <Minus className="h-4 w-4" />
-                    </button>
-                    <input
-                      type="number"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        updateQuantity(
-                          item.product.id,
-                          parseInt(e.target.value) || 0
-                        )
-                      }
-                      className="w-16 text-center border border-gray-300 rounded px-2 py-1"
-                    />
-                    <button
-                      onClick={() =>
-                        updateQuantity(item.product.id, item.quantity + 1)
-                      }
-                      className="p-1 bg-white border border-gray-300 rounded hover:bg-gray-100"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                    <span className="ml-auto font-medium text-gray-900">
-                      {formatCurrency(
-                        Number(item.product.sellingPrice) * item.quantity
-                      )}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* Checkout Section */}
-          {cart.length > 0 && (
-            <div className="border-t border-gray-200 p-4 space-y-4">
-              {/* Customer Info */}
-              <div className="space-y-2">
-                <input
-                  type="text"
-                  placeholder="Customer name (optional)"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                />
-                <input
-                  type="tel"
-                  placeholder="Customer phone (optional)"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                />
-              </div>
-
-              {/* Discount */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700">
-                  Discount
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    value={discount}
-                    onChange={(e) => setDiscount(Number(e.target.value))}
-                    placeholder="0"
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm"
-                  />
-                  <select
-                    value={discountType}
-                    onChange={(e) => setDiscountType(e.target.value as any)}
-                    className="px-3 py-2 border border-gray-300 rounded-lg text-sm"
+          ) : products.length === 0 && !loadError ? (
+            <EmptyState
+              icon={<ShoppingCart />}
+              title={debouncedSearch || categoryId !== "all" ? "No products match" : "No products yet"}
+              hint={
+                debouncedSearch || categoryId !== "all"
+                  ? "Try a different name, or clear the search."
+                  : "Add products under Products, then they will show up here."
+              }
+              action={
+                (debouncedSearch || categoryId !== "all") && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setSearch("");
+                      setCategoryId("all");
+                    }}
                   >
-                    <option value="AMOUNT">₦</option>
-                    <option value="PERCENTAGE">%</option>
-                  </select>
-                </div>
-              </div>
+                    Clear search
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-4 ${fetching ? "opacity-70" : ""}`}>
+              {products.map((p) => (
+                <ProductCard key={p.id} product={p} inCart={inCart(p.id)} flash={flashId === p.id} onAdd={onCardTap} />
+              ))}
+            </div>
+          )}
 
-              {/* Payment Method */}
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700">
-                  Payment Method
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {["CASH", "TRANSFER", "POS"].map((method) => (
-                    <button
-                      key={method}
-                      onClick={() => setPaymentMethod(method as any)}
-                      className={`px-3 py-2 rounded-lg text-sm font-medium ${
-                        paymentMethod === method
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-                      }`}
-                    >
-                      {method}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Totals */}
-              <div className="space-y-2 pt-2 border-t border-gray-200">
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Subtotal</span>
-                  <span className="font-medium">
-                    {formatCurrency(subtotal)}
-                  </span>
-                </div>
-                {discountAmount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">Discount</span>
-                    <span className="font-medium text-red-600">
-                      -{formatCurrency(discountAmount)}
-                    </span>
-                  </div>
-                )}
-                <div className="flex justify-between text-lg font-bold pt-2 border-t border-gray-200">
-                  <span>Total</span>
-                  <span>{formatCurrency(total)}</span>
-                </div>
-              </div>
-
-              {/* Checkout Button */}
-              <button
-                onClick={handleCheckout}
-                disabled={isProcessing}
-                className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium disabled:bg-gray-400 disabled:cursor-not-allowed"
-              >
-                {isProcessing ? "Processing..." : "Complete Sale"}
-              </button>
-
-              <button
-                onClick={clearCart}
-                disabled={isProcessing}
-                className="w-full py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-              >
-                Clear Cart
-              </button>
+          {hasMore && (
+            <div className="py-4 text-center">
+              <Button variant="secondary" loading={fetching} onClick={() => fetchProducts(page + 1)}>
+                Show {Math.min(PAGE_SIZE, total - products.length)} more
+              </Button>
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Barcode Scanner */}
-      {showBarcodeScanner && (
-        <BarcodeScanner
-          onScan={handleBarcodeScan}
-          onClose={() => setShowBarcodeScanner(false)}
-        />
-      )}
+      {/* Cart column (laptops) */}
+      <aside
+        aria-label="Cart"
+        className="hidden min-h-0 flex-col rounded-lg border border-border bg-surface shadow-card lg:flex"
+      >
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <h2 className="font-display text-xl font-bold">Cart</h2>
+          {hasItems && (
+            <Button variant="ghost" size="sm" onClick={() => setClearOpen(true)}>
+              <Trash2 /> Clear
+            </Button>
+          )}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4">
+          <CartLines lines={cart.lines} onQuantity={cart.setQuantity} onRemove={removeLine} />
+        </div>
+        <div className="border-t border-border p-4">{cartFooter}</div>
+      </aside>
+
+      {/* Phones and tablets */}
+      <ChargeBar
+        itemCount={cart.itemCount}
+        subtotal={cart.subtotal}
+        onOpenCart={() => setCartOpen(true)}
+        onCharge={openPayment}
+      />
+      <Sheet
+        open={cartOpen}
+        onOpenChange={setCartOpen}
+        title="Cart"
+        footer={cartFooter}
+      >
+        {hasItems && (
+          <div className="mb-1 flex justify-end">
+            <Button variant="ghost" size="sm" onClick={() => setClearOpen(true)}>
+              <Trash2 /> Clear cart
+            </Button>
+          </div>
+        )}
+        <CartLines lines={cart.lines} onQuantity={cart.setQuantity} onRemove={removeLine} />
+      </Sheet>
+
+      <PaymentModal
+        open={payOpen}
+        onOpenChange={setPayOpen}
+        subtotal={cart.subtotal}
+        itemCount={cart.itemCount}
+        submitting={submitting}
+        onConfirm={checkout}
+      />
+
+      <SaleDoneModal
+        sale={lastSale}
+        onNewSale={newSale}
+        onPrint={() => {
+          setReceiptSale(lastSale);
+          newSale();
+        }}
+      />
+
+      {receiptSale && <PrintReceiptModal sale={receiptSale} onClose={() => setReceiptSale(null)} />}
+
+      <BarcodeScanner open={scanOpen} onClose={() => setScanOpen(false)} onScan={onScannerCode} feedback={scanFeedback} />
+
+      <ConfirmDialog
+        open={clearOpen}
+        title="Clear the cart?"
+        message="All items will be taken out of this sale."
+        confirmLabel="Clear cart"
+        onCancel={() => setClearOpen(false)}
+        onConfirm={() => {
+          cart.clear();
+          setClearOpen(false);
+          setCartOpen(false);
+        }}
+      />
     </div>
   );
 }

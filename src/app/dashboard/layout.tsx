@@ -6,7 +6,6 @@ import { useEffect } from "react";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageLoader } from "@/components/ui";
-import { DARK_MODE_IN_APP, useForceLight } from "@/components/ThemeProvider";
 
 export default function DashboardLayout({
   children,
@@ -16,7 +15,6 @@ export default function DashboardLayout({
   const { user, isLoading, isAuthenticated, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
-  useForceLight(!DARK_MODE_IN_APP);
 
   // Cashiers (TECHNICIAN) have no dashboard home: send them to the point of sale
   useEffect(() => {
