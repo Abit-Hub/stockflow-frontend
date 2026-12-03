@@ -16,7 +16,7 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (businessName: string, name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -79,9 +79,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(response.data.user);
   };
 
-  const register = async (name: string, email: string, password: string) => {
-    // Only used for first-time owner setup; the server assigns the OWNER role.
-    const response = await authApi.register(email, name, password);
+  const register = async (businessName: string, name: string, email: string, password: string) => {
+    // Opens a new business account; the server makes this person its OWNER.
+    const response = await authApi.signup(businessName, name, email, password);
 
     // Store tokens in cookies
     Cookies.set("token", response.data.token, COOKIE_OPTIONS);
