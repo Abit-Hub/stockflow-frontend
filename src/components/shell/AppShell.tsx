@@ -92,7 +92,7 @@ export function AppShell({ user, onLogout, children }: Props) {
   return (
     <div className="min-h-dvh bg-background">
       {/* Laptops and desktops: fixed sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-surface lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 print:!hidden flex-col border-r border-border bg-surface lg:flex">
         <div className="border-b border-border px-5 py-4">
           <Brand shopName={shopName} />
         </div>
@@ -120,11 +120,11 @@ export function AppShell({ user, onLogout, children }: Props) {
       </aside>
 
       {/* Phones and tablets: slim top bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center border-b border-border bg-surface px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 print:hidden items-center border-b border-border bg-surface px-4 lg:hidden">
         <Brand shopName={shopName} />
       </header>
 
-      <div className="lg:pl-64">
+      <div className="lg:pl-64 print:!pl-0">
         {/* Room for the tab bar on small screens */}
         <main className="p-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8">{children}</main>
       </div>
@@ -132,7 +132,7 @@ export function AppShell({ user, onLogout, children }: Props) {
       {/* Phones and tablets: bottom tab bar */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <ul className="mx-auto flex max-w-xl">
           {tabs.map((item) => {

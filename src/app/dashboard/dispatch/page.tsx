@@ -4,10 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Plus, Truck } from "lucide-react";
+import { Download, Plus, Printer, Truck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
-import { dispatchApi } from "@/lib/api";
+import { dispatchApi, reportApi } from "@/lib/api";
 import { formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { DispatchStatusBadge } from "@/components/dispatch/status";
@@ -45,11 +45,15 @@ export default function DispatchDayPage() {
         title="Dispatch"
         description="What went out, what came back, and what was collected."
         actions={
-          <Button asChild>
-            <Link href="/dashboard/dispatch/new">
-              <Plus /> New load-out
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <Button variant="secondary" onClick={() => window.print()}><Printer /> Print</Button>
+            <Button variant="secondary" onClick={() => reportApi.downloadCsv("day.csv", { date }, `day-${date}.csv`).catch(() => undefined)}><Download /> CSV</Button>
+            <Button asChild>
+              <Link href="/dashboard/dispatch/new">
+                <Plus /> New load-out
+              </Link>
+            </Button>
+          </div>
         }
       />
 
