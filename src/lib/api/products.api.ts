@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { Product } from '@/types';
+import { Product, ProductPriceEntry } from '@/types';
 
 interface ProductsResponse {
   success: boolean;
@@ -22,6 +22,7 @@ interface CreateProductData {
   sellingPrice: number;
   quantity: number;
   reorderLevel?: number;
+  packsPerCarton?: number | null;
   imageUrl?: string;
 }
 
@@ -55,6 +56,14 @@ export const productsApi = {
   getById: async (id: string): Promise<{ success: boolean; data: { product: Product } }> => {
     const { data } = await apiClient.get(`/products/${id}`);
     return data;
+  },
+
+  /**
+   * Every price the product has had, newest first (owner and manager)
+   */
+  getPrices: async (id: string): Promise<ProductPriceEntry[]> => {
+    const { data } = await apiClient.get(`/products/${id}/prices`);
+    return data.data.prices;
   },
 
   /**
