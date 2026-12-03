@@ -18,6 +18,13 @@ export interface LineChange {
   returnedPacks?: number;
 }
 
+export interface Correction {
+  lines?: LineChange[];
+  cashCollected?: number;
+  transferCollected?: number;
+  reason: string;
+}
+
 const one = (r: { data: { data: { dispatch: Dispatch } } }) => r.data.data.dispatch;
 
 export const dispatchApi = {
@@ -31,5 +38,16 @@ export const dispatchApi = {
     one(await apiClient.put(`/dispatches/${id}/lines`, { lines })),
   reconcile: async (id: string, body: { cashCollected: number; transferCollected: number; notes?: string }): Promise<Dispatch> =>
     one(await apiClient.post(`/dispatches/${id}/reconcile`, body)),
+  close: async (date: string, note?: string): Promise<void> => {
+    await apiClient.post(`/dispatches/day/${date}/close`, { note });
+  },
+  reopen: async (date: string, reason: string): Promise<void> => {
+    await apiClient.post(`/dispatches/day/${date}/reopen`, { reason });
+  },
+  /** Owner: applied at once. Manager: sent for approval. */
+  correct: async (id: string, body: Correction): Promise<{ applied: boolean }> => {
+    const { data } = await apiClient.post<{ data: { applied: boolean } }>(`/dispatches/${id}/corrections`, body);
+    return data.data;
+  },
   cancel: async (id: string): Promise<Dispatch> => one(await apiClient.post(`/dispatches/${id}/cancel`)),
 };

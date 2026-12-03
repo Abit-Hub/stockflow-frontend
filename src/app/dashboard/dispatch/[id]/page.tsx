@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check } from "lucide-react";
-import { dispatchApi } from "@/lib/api";
+import { dispatchApi, reviewApi } from "@/lib/api";
+import { useAuth } from "@/hooks/useAuth";
+import { Lock } from "lucide-react";
+import { CorrectionModal } from "@/components/dispatch/CorrectionModal";
+import { History } from "@/components/dispatch/History";
 import { formatDate, formatDateTime, formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { PackQuantity } from "@/components/products/PackQuantity";
@@ -30,6 +34,9 @@ export default function DispatchPage() {
   const [transfer, setTransfer] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<"reconcile" | "cancel" | null>(null);
+  const [correcting, setCorrecting] = useState(false);
+  const { user } = useAuth();
+  const history = useQuery({ queryKey: ["history", id], queryFn: () => reviewApi.history("Dispatch", id) });
   const [actionError, setActionError] = useState("");
 
   // Reset the editable numbers whenever the saved dispatch changes
@@ -122,6 +129,12 @@ export default function DispatchPage() {
       />
 
       {actionError && <Alert tone="danger">{actionError}</Alert>}
+      {d.dayClosed && (
+        <Alert tone="info" title="This day is closed">
+          <Lock className="mr-1 inline size-4" aria-hidden />
+          {user?.role === "OWNER" ? "You can still correct it with a reason." : "To change anything, send a correction request to the owner."}
+        </Alert>
+      )}
       {d.status === "CANCELLED" && <Alert tone="info">This load-out was cancelled and its stock went back to the warehouse.</Alert>}
 
       <ul className="space-y-3" aria-label="Sizes">
@@ -215,6 +228,18 @@ export default function DispatchPage() {
           )}
         </Card>
       )}
+
+      {d.status === "RECONCILED" && (
+        <Button variant="secondary" onClick={() => setCorrecting(true)}>
+          {user?.role === "OWNER" ? "Correct this dispatch" : "Request a correction"}
+        </Button>
+      )}
+      {correcting && <CorrectionModal dispatch={d} isOwner={user?.role === "OWNER"} open onClose={() => setCorrecting(false)} />}
+
+      <Card className="space-y-3 p-5">
+        <h2 className="font-display text-lg font-bold">History</h2>
+        {history.data ? <History entries={history.data.entries} names={history.data.products} /> : <Skeleton className="h-20 rounded-md" />}
+      </Card>
 
       <ConfirmDialog
         open={confirm === "reconcile"}
