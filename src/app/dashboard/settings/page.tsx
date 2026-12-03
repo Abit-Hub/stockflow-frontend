@@ -18,6 +18,7 @@ interface FormState {
 }
 
 import Receipt from "@/components/Receipt";
+import { BusinessTypeCard, LocationsCard } from "@/components/settings/BusinessCards";
 import type { Sale } from "@/types";
 
 const SAMPLE_SALE: Sale = {
@@ -128,6 +129,11 @@ export default function SettingsPage() {
             </Button>
           </form>
         </Card>
+
+        <div className="space-y-6">
+          <BusinessTypeCard />
+          <LocationsCard />
+        </div>
 
         <Card className="p-5">
           <h2 className="font-display text-lg font-bold">Receipt preview</h2>

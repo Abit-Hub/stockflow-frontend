@@ -5,6 +5,31 @@ export interface User {
   role: 'OWNER' | 'MANAGER' | 'TECHNICIAN';
   isActive: boolean;
   createdAt: string;
+  /** Returned by /auth/me */
+  business?: Business;
+}
+
+export type BusinessMode = 'RETAIL' | 'DISTRIBUTION';
+
+export interface Business {
+  id: string;
+  name: string;
+  mode: BusinessMode;
+  timezone: string;
+}
+
+export interface Location {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  isActive: boolean;
+}
+
+export interface ProductPriceEntry {
+  id: string;
+  sellingPrice: string;
+  costPrice: string;
+  effectiveFrom: string;
 }
 
 export interface AuthResponse {
@@ -47,8 +72,14 @@ export interface Product {
   /** Omitted by the API for cashiers (TECHNICIAN) */
   costPrice?: string;
   sellingPrice: string;
+  /** Packs on hand across all locations */
   quantity: number;
   reorderLevel: number;
+  /** Packs in one carton, for products counted by the carton */
+  packsPerCarton?: number | null;
+  cartons?: number;
+  loosePacks?: number;
+  stockByLocation?: { locationId: string; locationName: string; packs: number }[];
   imageUrl?: string;
   barcode?: string;
   isActive: boolean;

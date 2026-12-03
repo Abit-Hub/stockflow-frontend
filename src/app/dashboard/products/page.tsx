@@ -2,13 +2,15 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { PackagePlus, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { History, PackagePlus, Pencil, Plus, SlidersHorizontal } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useAuth } from "@/hooks/useAuth";
+import { useBusiness } from "@/hooks/useBusiness";
+import { PackQuantity } from "@/components/products/PackQuantity";
 import { categoriesApi, productsApi, stockApi } from "@/lib/api";
-import { formatNaira, formatNumber } from "@/lib/format";
+import { formatDateTime, formatNaira, formatStock } from "@/lib/format";
 import { cn, getApiError } from "@/lib/utils";
-import type { Category, Product } from "@/types";
+import type { Category, Product, ProductPriceEntry } from "@/types";
 import {
   Alert,
   Badge,
@@ -40,6 +42,7 @@ type Dialog =
   | { kind: "edit"; product: Product }
   | { kind: "restock"; product: Product }
   | { kind: "adjust"; product: Product }
+  | { kind: "prices"; product: Product }
   | null;
 
 export default function ProductsPage() {
@@ -52,8 +55,8 @@ export default function ProductsPage() {
 
 function StockBadge({ p }: { p: Product }) {
   if (p.quantity <= 0) return <Badge tone="danger">Out of stock</Badge>;
-  if (p.quantity <= p.reorderLevel) return <Badge tone="warning">{p.quantity} left</Badge>;
-  return <span className="tabular-nums">{formatNumber(p.quantity)}</span>;
+  if (p.quantity <= p.reorderLevel) return <Badge tone="warning">{formatStock(p.quantity, p.packsPerCarton)} left</Badge>;
+  return <span className="tabular-nums">{formatStock(p.quantity, p.packsPerCarton)}</span>;
 }
 
 function Products() {
@@ -61,6 +64,7 @@ function Products() {
   const { user } = useAuth();
   const params = useSearchParams();
   const canManage = user?.role === "OWNER" || user?.role === "MANAGER";
+  const { isDistribution } = useBusiness();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -145,6 +149,9 @@ function Products() {
       </IconButton>
       <IconButton aria-label={`Edit ${p.name}`} onClick={() => setDialog({ kind: "edit", product: p })}>
         <Pencil />
+      </IconButton>
+      <IconButton aria-label={`Price history of ${p.name}`} onClick={() => setDialog({ kind: "prices", product: p })}>
+        <History />
       </IconButton>
     </div>
   );
@@ -268,16 +275,17 @@ function Products() {
         <Pagination page={page} limit={PAGE_SIZE} total={total} onPageChange={setPage} disabled={fetching} />
       </Card>
 
-      {dialog?.kind === "create" && <ProductForm categories={categories} onClose={() => setDialog(null)} onDone={() => done("Product added")} />}
+      {dialog?.kind === "create" && <ProductForm categories={categories} distribution={isDistribution} onClose={() => setDialog(null)} onDone={() => done("Product added")} />}
       {dialog?.kind === "edit" && (
-        <ProductForm product={dialog.product} categories={categories} onClose={() => setDialog(null)} onDone={() => done("Product updated")} />
+        <ProductForm product={dialog.product} categories={categories} distribution={isDistribution} onClose={() => setDialog(null)} onDone={() => done("Product updated")} />
       )}
       {dialog?.kind === "restock" && (
-        <RestockForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${n}`)} />
+        <RestockForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${formatStock(n, dialog.product.packsPerCarton)}`)} />
       )}
       {dialog?.kind === "adjust" && (
-        <AdjustForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${n}`)} />
+        <AdjustForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${formatStock(n, dialog.product.packsPerCarton)}`)} />
       )}
+      {dialog?.kind === "prices" && <PriceHistory product={dialog.product} onClose={() => setDialog(null)} />}
     </div>
   );
 }
@@ -287,11 +295,13 @@ function Products() {
 function ProductForm({
   product,
   categories,
+  distribution,
   onClose,
   onDone,
 }: {
   product?: Product;
   categories: Category[];
+  distribution: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -304,7 +314,9 @@ function ProductForm({
     sellingPrice: product ? String(Number(product.sellingPrice)) : "",
     quantity: "",
     reorderLevel: String(product?.reorderLevel ?? 5),
+    packsPerCarton: product?.packsPerCarton ? String(product.packsPerCarton) : "",
   });
+  const ppc = Number(f.packsPerCarton) > 0 ? Number(f.packsPerCarton) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
@@ -326,6 +338,8 @@ function ProductForm({
         costPrice: cost,
         sellingPrice: price,
         reorderLevel: Number(f.reorderLevel),
+        // Only distribution businesses use cartons; leave retail products untouched
+        ...(distribution || product?.packsPerCarton ? { packsPerCarton: ppc ?? (editing ? null : undefined) } : {}),
       };
       if (editing) await productsApi.update(product.id, base);
       else await productsApi.create({ ...base, quantity: Number(f.quantity || 0) });
@@ -355,21 +369,26 @@ function ProductForm({
           </Select>
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Cost price" hint="What you pay per unit." required>
+          <Field label={distribution ? "Cost per pack" : "Cost price"} hint={distribution ? "What one pack costs you." : "What you pay per unit."} required>
             <MoneyInput value={f.costPrice} onChange={set("costPrice")} required />
           </Field>
           <Field
-            label="Selling price"
+            label={distribution ? "Price per pack" : "Selling price"}
             required
             error={belowCost ? "This is lower than the cost price, so each sale loses money." : undefined}
           >
             <MoneyInput value={f.sellingPrice} onChange={set("sellingPrice")} required />
           </Field>
         </div>
+        {(distribution || product?.packsPerCarton) && (
+          <Field label="Packs in a carton" hint="Leave empty if this product is not counted by the carton.">
+            <Input type="number" inputMode="numeric" min={1} step={1} value={f.packsPerCarton} onChange={set("packsPerCarton")} />
+          </Field>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {!editing && (
-            <Field label="Starting stock" hint="Units on the shelf now.">
-              <Input type="number" inputMode="numeric" min={0} step={1} value={f.quantity} onChange={set("quantity")} />
+            <Field label="Starting stock" hint={ppc ? undefined : distribution ? "Packs on the shelf now." : "Units on the shelf now."}>
+              <PackQuantity value={f.quantity} onChange={(v) => setF((s) => ({ ...s, quantity: v }))} packsPerCarton={ppc} />
             </Field>
           )}
           <Field label="Reorder level" hint="You are warned when stock falls to this.">
@@ -430,17 +449,17 @@ function RestockForm({ product, onClose, onDone }: { product: Product; onClose: 
     <Modal open onOpenChange={(o) => !o && onClose()} title="Restock" description={product.name} size="md">
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
-        <Field label="Units received" required>
-          <Input type="number" inputMode="numeric" min={1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} required data-autofocus />
+        <Field label={product.packsPerCarton ? "Received" : "Units received"} required>
+          <PackQuantity value={quantity} onChange={setQuantity} packsPerCarton={product.packsPerCarton} min={1} required autoFocus />
         </Field>
-        <Field label="Cost price per unit" hint="Update this if the supplier price changed." required>
+        <Field label={product.packsPerCarton ? "Cost price per pack" : "Cost price per unit"} hint="Update this if the supplier price changed." required>
           <MoneyInput value={costPrice} onChange={(e) => setCostPrice(e.target.value)} required />
         </Field>
         <Field label="Notes (optional)">
           <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Supplier, invoice number" maxLength={200} />
         </Field>
         <p className="rounded-md bg-surface-2 px-3 py-2 tabular-nums" role="status">
-          Stock: {formatNumber(product.quantity)} → <strong className={cn(valid && "text-success-soft-foreground")}>{formatNumber(newTotal)}</strong>
+          Stock: {formatStock(product.quantity, product.packsPerCarton)} → <strong className={cn(valid && "text-success-soft-foreground")}>{formatStock(newTotal, product.packsPerCarton)}</strong>
         </p>
         <FormButtons busy={busy} onClose={onClose} submit="Add to stock" disabled={!valid} />
       </form>
@@ -487,7 +506,7 @@ function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: (
   };
 
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} title="Count or write off" description={`${product.name} · ${product.quantity} in stock`} size="md">
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Count or write off" description={`${product.name} · ${formatStock(product.quantity, product.packsPerCarton)} in stock`} size="md">
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
         <SegmentedControl
@@ -505,10 +524,10 @@ function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: (
         <Field
           label={mode === "COUNT" ? "How many are on the shelf?" : "How many to remove?"}
           hint={mode === "COUNT" ? "Type what you counted. Stock is set to this number." : undefined}
-          error={tooMany ? `You only have ${product.quantity}.` : undefined}
+          error={tooMany ? `You only have ${formatStock(product.quantity, product.packsPerCarton)}.` : undefined}
           required
         >
-          <Input type="number" inputMode="numeric" min={mode === "COUNT" ? 0 : 1} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} required data-autofocus />
+          <PackQuantity value={quantity} onChange={setQuantity} packsPerCarton={product.packsPerCarton} min={mode === "COUNT" ? 0 : 1} required autoFocus />
         </Field>
         {mode === "WRITE_OFF" && (
           <Field label="Reason">
@@ -523,10 +542,53 @@ function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: (
           <Input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} />
         </Field>
         <p className="rounded-md bg-surface-2 px-3 py-2 tabular-nums" role="status">
-          Stock: {formatNumber(product.quantity)} → <strong>{newTotal === null ? "?" : formatNumber(newTotal)}</strong>
+          Stock: {formatStock(product.quantity, product.packsPerCarton)} → <strong>{newTotal === null ? "?" : formatStock(newTotal, product.packsPerCarton)}</strong>
         </p>
         <FormButtons busy={busy} onClose={onClose} submit={mode === "COUNT" ? "Save count" : "Write off"} disabled={!valid || tooMany} />
       </form>
+    </Modal>
+  );
+}
+
+
+/* ---------- Price history ---------- */
+
+function PriceHistory({ product, onClose }: { product: Product; onClose: () => void }) {
+  const [prices, setPrices] = useState<ProductPriceEntry[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    productsApi.getPrices(product.id).then(setPrices).catch((err) => setError(getApiError(err)));
+  }, [product.id]);
+
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Price history" description={product.name} size="md">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!error && !prices && <p className="text-muted-foreground">Loading</p>}
+      {prices && (
+        <div>
+          <p className="mb-3 text-muted-foreground">Sales already made keep the price they were sold at.</p>
+          <table className="w-full text-left">
+            <caption className="sr-only">Prices over time</caption>
+            <thead>
+              <tr className="border-b border-border text-sm text-muted-foreground">
+                <th scope="col" className="py-2 font-medium">From</th>
+                <th scope="col" className="py-2 text-right font-medium">Price</th>
+                <th scope="col" className="py-2 text-right font-medium">Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {prices.map((p) => (
+                <tr key={p.id} className="border-b border-border last:border-0">
+                  <td className="py-2">{formatDateTime(p.effectiveFrom)}</td>
+                  <td className="py-2 text-right font-semibold tabular-nums">{formatNaira(p.sellingPrice)}</td>
+                  <td className="py-2 text-right tabular-nums">{formatNaira(p.costPrice)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Modal>
   );
 }

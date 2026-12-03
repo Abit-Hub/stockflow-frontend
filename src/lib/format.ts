@@ -36,6 +36,16 @@ export const formatDate = (d: string | number | Date): string => format(toDate(d
 export const formatDateTime = (d: string | number | Date): string =>
   format(toDate(d), "d MMM yyyy, h:mm aaa");
 
+/** How a stock count reads: "12 ctn + 8 pks" for carton products, a plain number otherwise. */
+export function formatStock(packs: number, packsPerCarton?: number | null): string {
+  if (!packsPerCarton || packsPerCarton < 1) return formatNumber(packs);
+  const cartons = Math.floor(packs / packsPerCarton);
+  const loose = packs % packsPerCarton;
+  if (cartons === 0) return `${loose} pks`;
+  if (loose === 0) return `${formatNumber(cartons)} ctn`;
+  return `${formatNumber(cartons)} ctn + ${loose} pks`;
+}
+
 /** 2:30 pm */
 export const formatTime = (d: string | number | Date): string => format(toDate(d), "h:mm aaa");
 
