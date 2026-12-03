@@ -92,7 +92,7 @@ export function CloseDay({ day, isOwner }: { day: DaySheet; isOwner: boolean }) 
         open={confirm}
         tone="primary"
         title={`Close ${formatDate(day.date)}?`}
-        message={`Sold ${formatNaira(day.totals.expected)}, collected ${formatNaira(day.totals.cashCollected + day.totals.transferCollected)}. After closing, changes need the owner's approval.`}
+        message={`Sold ${formatNaira(day.totals.expected)}, collected ${formatNaira(day.totals.cashCollected + day.totals.transferCollected)}, expenses ${formatNaira(day.expenses.total)}, net ${formatNaira(day.net)}. After closing, changes need the owner's approval.`}
         confirmLabel="Close day"
         loading={busy}
         onConfirm={() => done(() => dispatchApi.close(day.date), "Day closed")}

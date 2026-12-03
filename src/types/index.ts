@@ -241,13 +241,40 @@ export interface DaySheet {
   }[];
   totals: { expected: number; cashCollected: number; transferCollected: number; openDispatches: number };
   closed: { closedAt: string; closedBy: { id: string; name: string }; note: string | null } | null;
+  expenses: { total: number; items: Expense[] };
+  /** Sold value minus expenses */
+  net: number;
+}
+
+export type ExpenseCategory = 'FUEL' | 'VEHICLE_REPAIR' | 'OFFICE' | 'LABOUR' | 'OTHER';
+
+export interface Expense {
+  id: string;
+  date: string;
+  category: ExpenseCategory;
+  item: string;
+  amount: string;
+  note: string | null;
+  isVoid: boolean;
+  voidReason: string | null;
+  createdBy: { id: string; name: string };
 }
 
 export interface EditRequest {
   id: string;
+  kind: 'DISPATCH_CORRECTION' | 'EXPENSE_CHANGE';
   entityId: string;
-  payload: { lines?: { productId: string; loadedPacks?: number; returnedPacks?: number }[]; cashCollected?: number; transferCollected?: number };
-  baseSnapshot: { number: string; repName: string; date: string };
+  payload: {
+    lines?: { productId: string; loadedPacks?: number; returnedPacks?: number }[];
+    cashCollected?: number;
+    transferCollected?: number;
+    category?: ExpenseCategory;
+    item?: string;
+    amount?: number;
+    note?: string | null;
+    void?: boolean;
+  };
+  baseSnapshot: { number: string; repName: string; date: string; amount?: string };
   reason: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   requestedBy: { id: string; name: string };
@@ -266,6 +293,10 @@ export interface AuditData {
   reason?: string;
   note?: string;
   approvedById?: string;
+  category?: string;
+  item?: string;
+  amount?: string | number;
+  isVoid?: boolean;
 }
 
 export interface AuditEntry {

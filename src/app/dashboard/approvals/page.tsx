@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { reviewApi } from "@/lib/api";
+import { categoryLabel } from "@/lib/api/expense.api";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
@@ -14,6 +15,14 @@ const TONE = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" } as 
 
 function changeText(r: EditRequest, names: Record<string, string>) {
   const out: string[] = [];
+  if (r.kind === "EXPENSE_CHANGE") {
+    if (r.payload.void) return [`Void the expense “${r.baseSnapshot.number}” (₦${Number(r.baseSnapshot.amount).toLocaleString()})`];
+    if (r.payload.item !== undefined) out.push(`Item: ${r.baseSnapshot.number} → ${r.payload.item}`);
+    if (r.payload.amount !== undefined) out.push(`Amount: ₦${Number(r.baseSnapshot.amount).toLocaleString()} → ₦${r.payload.amount.toLocaleString()}`);
+    if (r.payload.category !== undefined) out.push(`Category: ${categoryLabel(r.baseSnapshot.repName)} → ${categoryLabel(r.payload.category)}`);
+    if (r.payload.note !== undefined) out.push(`Note: ${r.payload.note ?? "removed"}`);
+    return out;
+  }
   for (const l of r.payload.lines ?? []) {
     const n = names[l.productId] ?? "A size";
     if (l.loadedPacks !== undefined) out.push(`${n}: loaded ${l.loadedPacks} packs`);
@@ -73,9 +82,13 @@ export default function ApprovalsPage() {
             <Card className="space-y-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <Link href={`/dashboard/dispatch/${r.entityId}`} className="font-semibold underline-offset-4 hover:underline">
-                    {r.baseSnapshot.repName} · {r.baseSnapshot.number}
-                  </Link>
+                  {r.kind === "EXPENSE_CHANGE" ? (
+                    <p className="font-semibold">Expense · {r.baseSnapshot.number}</p>
+                  ) : (
+                    <Link href={`/dashboard/dispatch/${r.entityId}`} className="font-semibold underline-offset-4 hover:underline">
+                      {r.baseSnapshot.repName} · {r.baseSnapshot.number}
+                    </Link>
+                  )}
                   <p className="text-sm text-muted-foreground">{formatDate(r.baseSnapshot.date)} · asked by {r.requestedBy.name}, {formatDateTime(r.requestedAt)}</p>
                 </div>
                 <Badge tone={TONE[r.status]}>{r.status === "PENDING" ? "Waiting" : r.status === "APPROVED" ? "Approved" : "Rejected"}</Badge>
