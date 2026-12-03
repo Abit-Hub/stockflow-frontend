@@ -12,6 +12,7 @@ import { formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { DispatchStatusBadge } from "@/components/dispatch/status";
 import { CloseDay } from "@/components/dispatch/CloseDay";
+import { Expenses } from "@/components/dispatch/Expenses";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
 
 const today = () => format(new Date(), "yyyy-MM-dd");
@@ -75,6 +76,8 @@ export default function DispatchDayPage() {
           </div>
 
           <CloseDay day={data} isOwner={user?.role === "OWNER"} />
+
+          <Expenses day={data} isOwner={user?.role === "OWNER"} />
 
           {data.sizes.length > 0 && (
             <Card className="overflow-hidden">

@@ -50,6 +50,18 @@ export function describe(e: AuditEntry, names: Names): { title: string; details:
       return { title: "Asked for a correction", details: e.after?.reason ? [`Reason: ${e.after.reason}`] : [] };
     case "editrequest.reject":
       return { title: "Correction rejected", details: e.after?.note ? [`Note: ${e.after.note}`] : [] };
+    case "expense.create":
+      return { title: "Added an expense", details: [`${e.after?.item}: ${money(e.after?.amount)}`] };
+    case "expense.update": {
+      const d: string[] = [];
+      if (e.before?.item !== e.after?.item) d.push(`Item: ${e.before?.item} → ${e.after?.item}`);
+      if (Number(e.before?.amount) !== Number(e.after?.amount)) d.push(`Amount: ${money(e.before?.amount)} → ${money(e.after?.amount)}`);
+      if (e.before?.category !== e.after?.category) d.push(`Category: ${e.before?.category} → ${e.after?.category}`);
+      if (e.after?.reason) d.push(`Reason: ${e.after.reason}`);
+      return { title: e.after?.approvedById ? "Expense changed (approved)" : "Expense changed", details: d };
+    }
+    case "expense.void":
+      return { title: "Voided an expense", details: [`${e.before?.item}: ${money(e.before?.amount)}`, ...(e.after?.reason ? [`Reason: ${e.after.reason}`] : [])] };
     case "day.close":
       return { title: `Closed ${e.entityId}`, details: [] };
     case "day.reopen":
