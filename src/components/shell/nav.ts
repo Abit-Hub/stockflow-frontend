@@ -1,6 +1,8 @@
 import {
   BarChart3,
+  ClipboardCheck,
   Folder,
+  History,
   LayoutDashboard,
   Package,
   PackageOpen,
@@ -32,6 +34,8 @@ const MANAGEMENT: Role[] = ["OWNER", "MANAGER"];
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: MANAGEMENT, tab: true },
   { href: "/dashboard/dispatch", label: "Dispatch", icon: Truck, roles: MANAGEMENT, tab: true, distribution: true },
+  { href: "/dashboard/approvals", label: "Approvals", icon: ClipboardCheck, roles: MANAGEMENT, distribution: true },
+  { href: "/dashboard/activity", label: "Activity", icon: History, roles: ["OWNER"], distribution: true },
   { href: "/dashboard/pos", label: "Point of sale", tabLabel: "Sell", icon: ShoppingCart, roles: ALL, tab: true },
   { href: "/dashboard/products", label: "Products", icon: Package, roles: ALL, tab: true },
   { href: "/dashboard/sales", label: "Sales", icon: BarChart3, roles: MANAGEMENT, tab: true },

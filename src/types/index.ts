@@ -215,6 +215,8 @@ export interface Dispatch {
   sale: { id: string; invoiceNumber: string } | null;
   lines: DispatchLine[];
   lineCount?: number;
+  /** Only on a single dispatch: its day is closed, so it is read-only */
+  dayClosed?: boolean;
   totals: {
     loadedPacks: number;
     returnedPacks: number;
@@ -238,4 +240,41 @@ export interface DaySheet {
     amount: number;
   }[];
   totals: { expected: number; cashCollected: number; transferCollected: number; openDispatches: number };
+  closed: { closedAt: string; closedBy: { id: string; name: string }; note: string | null } | null;
+}
+
+export interface EditRequest {
+  id: string;
+  entityId: string;
+  payload: { lines?: { productId: string; loadedPacks?: number; returnedPacks?: number }[]; cashCollected?: number; transferCollected?: number };
+  baseSnapshot: { number: string; repName: string; date: string };
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  requestedBy: { id: string; name: string };
+  requestedAt: string;
+  decidedBy: { id: string; name: string } | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+}
+
+/** What the audit log keeps: a dispatch's lines and money, plus reasons. */
+export interface AuditData {
+  lines?: { productId: string; loadedPacks: number; returnedPacks: number }[];
+  expected?: string | number;
+  cash?: string | number;
+  transfer?: string | number;
+  reason?: string;
+  note?: string;
+  approvedById?: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  before: AuditData | null;
+  after: AuditData | null;
+  createdAt: string;
+  user: { id: string; name: string };
 }

@@ -11,6 +11,7 @@ import { dispatchApi } from "@/lib/api";
 import { formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { DispatchStatusBadge } from "@/components/dispatch/status";
+import { CloseDay } from "@/components/dispatch/CloseDay";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
 
 const today = () => format(new Date(), "yyyy-MM-dd");
@@ -72,6 +73,8 @@ export default function DispatchDayPage() {
             <StatCard label="Collected" value={formatNaira(collected)} note={`${formatNaira(data.totals.cashCollected)} cash · ${formatNaira(data.totals.transferCollected)} transfer`} tone="success" />
             <StatCard label="Still out" value={data.totals.openDispatches} note={data.totals.openDispatches ? "not reconciled yet" : "all reconciled"} tone={data.totals.openDispatches ? "warning" : "success"} />
           </div>
+
+          <CloseDay day={data} isOwner={user?.role === "OWNER"} />
 
           {data.sizes.length > 0 && (
             <Card className="overflow-hidden">

@@ -4,6 +4,8 @@ import { useBusiness } from "@/hooks/useBusiness";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { reviewApi } from "@/lib/api";
 import { LogOut, MoreHorizontal, Moon, Store, Sun } from "lucide-react";
 import { Button, Sheet } from "@/components/ui";
 import { useTheme } from "@/components/ThemeProvider";
@@ -73,6 +75,8 @@ export function AppShell({ user, onLogout, children }: Props) {
 
   const { isDistribution } = useBusiness();
   const items = navFor(user.role, isDistribution);
+  const { data: pending } = useQuery({ queryKey: ["pending-count"], queryFn: reviewApi.pendingCount, enabled: isDistribution && user.role !== "TECHNICIAN", refetchInterval: 60_000 });
+  const countFor = (href: string) => (href === "/dashboard/approvals" && pending ? pending : 0);
   // Four tabs fit a phone; anything beyond goes under More
   const tabs = items.filter((i) => i.tab).slice(0, 4);
   const more = items.filter((i) => !tabs.includes(i));
@@ -99,6 +103,7 @@ export function AppShell({ user, onLogout, children }: Props) {
               <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={linkClass(active)}>
                 <item.icon aria-hidden />
                 {item.label}
+                {countFor(item.href) > 0 && <span className="ml-auto rounded-full bg-warning px-2 text-sm text-warning-foreground" aria-label={`${countFor(item.href)} waiting`}>{countFor(item.href)}</span>}
               </Link>
             );
           })}
@@ -185,6 +190,7 @@ export function AppShell({ user, onLogout, children }: Props) {
                   >
                     <item.icon aria-hidden />
                     {item.label}
+                    {countFor(item.href) > 0 && <span className="ml-auto rounded-full bg-warning px-2 text-sm text-warning-foreground" aria-label={`${countFor(item.href)} waiting`}>{countFor(item.href)}</span>}
                   </Link>
                 );
               })}
