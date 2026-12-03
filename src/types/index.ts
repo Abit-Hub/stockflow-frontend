@@ -181,3 +181,61 @@ export interface BusinessSettings {
   email: string | null;
   receiptFooter: string;
 }
+
+
+export type DispatchStatus = 'OUT' | 'RECONCILED' | 'CANCELLED';
+
+export interface DispatchLine {
+  id: string;
+  productId: string;
+  loadedPacks: number;
+  returnedPacks: number;
+  soldPacks: number;
+  unitPrice: string;
+  costPrice: string;
+  amount: string;
+  product: { id: string; name: string; sku: string; packsPerCarton: number | null };
+}
+
+export interface Dispatch {
+  id: string;
+  number: string;
+  date: string;
+  status: DispatchStatus;
+  repName: string;
+  vehicle: string | null;
+  area: string | null;
+  notes: string | null;
+  fromLocation: { id: string; name: string };
+  createdAt: string;
+  reconciledAt: string | null;
+  expectedAmount: string | null;
+  cashCollected: string | null;
+  transferCollected: string | null;
+  sale: { id: string; invoiceNumber: string } | null;
+  lines: DispatchLine[];
+  lineCount?: number;
+  totals: {
+    loadedPacks: number;
+    returnedPacks: number;
+    soldPacks: number;
+    expected: string;
+    /** Positive = short, negative = over. Only once reconciled. */
+    shortfall: string | null;
+  };
+}
+
+export interface DaySheet {
+  date: string;
+  dispatches: Dispatch[];
+  sizes: {
+    productId: string;
+    name: string;
+    packsPerCarton: number | null;
+    loadedPacks: number;
+    returnedPacks: number;
+    soldPacks: number;
+    amount: number;
+  }[];
+  totals: { expected: number; cashCollected: number; transferCollected: number; openDispatches: number };
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useBusiness } from "@/hooks/useBusiness";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -70,9 +71,11 @@ export function AppShell({ user, onLogout, children }: Props) {
   const { settings } = useSettings();
   const shopName = settings !== FALLBACK_SETTINGS ? settings.businessName : undefined;
 
-  const items = navFor(user.role);
-  const tabs = items.filter((i) => i.tab);
-  const more = items.filter((i) => !i.tab);
+  const { isDistribution } = useBusiness();
+  const items = navFor(user.role, isDistribution);
+  // Four tabs fit a phone; anything beyond goes under More
+  const tabs = items.filter((i) => i.tab).slice(0, 4);
+  const more = items.filter((i) => !tabs.includes(i));
 
   const linkClass = (active: boolean) =>
     cn(

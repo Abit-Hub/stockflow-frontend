@@ -1,0 +1,157 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { Plus, Truck } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { useBusiness } from "@/hooks/useBusiness";
+import { dispatchApi } from "@/lib/api";
+import { formatNaira, formatStock } from "@/lib/format";
+import { getApiError } from "@/lib/utils";
+import { DispatchStatusBadge } from "@/components/dispatch/status";
+import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
+
+const today = () => format(new Date(), "yyyy-MM-dd");
+
+export default function DispatchDayPage() {
+  const { user } = useAuth();
+  const { isDistribution, isLoading: loadingBusiness } = useBusiness();
+  const [date, setDate] = useState(today);
+
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["dispatch-day", date],
+    queryFn: () => dispatchApi.day(date),
+    enabled: isDistribution,
+  });
+
+  if (loadingBusiness) return <Skeleton className="h-64 rounded-lg" />;
+  if (!isDistribution) {
+    return (
+      <Alert tone="info" title="Dispatch is for distribution businesses">
+        {user?.role === "OWNER" ? "Switch to Distribution under Settings to load vehicles and record returns." : "Ask the owner to switch the business to Distribution."}
+      </Alert>
+    );
+  }
+
+  const collected = (data?.totals.cashCollected ?? 0) + (data?.totals.transferCollected ?? 0);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="Dispatch"
+        description="What went out, what came back, and what was collected."
+        actions={
+          <Button asChild>
+            <Link href="/dashboard/dispatch/new">
+              <Plus /> New load-out
+            </Link>
+          </Button>
+        }
+      />
+
+      <div className="max-w-xs">
+        <Field label="Day">
+          <Input type="date" value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </Field>
+      </div>
+
+      {error && (
+        <Alert tone="danger" title="Could not load this day" onRetry={() => refetch()}>
+          {getApiError(error)}
+        </Alert>
+      )}
+
+      {isLoading || !data ? (
+        !error && <Skeleton className="h-64 rounded-lg" />
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <StatCard label="Sold (value)" value={formatNaira(data.totals.expected)} tone="info" />
+            <StatCard label="Collected" value={formatNaira(collected)} note={`${formatNaira(data.totals.cashCollected)} cash · ${formatNaira(data.totals.transferCollected)} transfer`} tone="success" />
+            <StatCard label="Still out" value={data.totals.openDispatches} note={data.totals.openDispatches ? "not reconciled yet" : "all reconciled"} tone={data.totals.openDispatches ? "warning" : "success"} />
+          </div>
+
+          {data.sizes.length > 0 && (
+            <Card className="overflow-hidden">
+              <table className="w-full text-left">
+                <caption className="border-b border-border px-4 py-3 text-left font-display text-lg font-bold">By size</caption>
+                <thead>
+                  <tr className="text-sm text-muted-foreground">
+                    <th scope="col" className="px-4 py-2 font-medium">Size</th>
+                    <th scope="col" className="px-2 py-2 text-right font-medium">Loaded</th>
+                    <th scope="col" className="px-2 py-2 text-right font-medium">Returned</th>
+                    <th scope="col" className="px-2 py-2 text-right font-medium">Sold</th>
+                    <th scope="col" className="px-4 py-2 text-right font-medium">Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.sizes.map((s) => (
+                    <tr key={s.productId} className="border-t border-border">
+                      <th scope="row" className="px-4 py-2 font-semibold">{s.name}</th>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatStock(s.loadedPacks, s.packsPerCarton)}</td>
+                      <td className="px-2 py-2 text-right tabular-nums">{formatStock(s.returnedPacks, s.packsPerCarton)}</td>
+                      <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatStock(s.soldPacks, s.packsPerCarton)}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{formatNaira(s.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          {data.dispatches.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={<Truck />}
+                title="Nothing loaded out this day"
+                hint="Start a load-out when a vehicle leaves the warehouse."
+                action={
+                  <Button asChild>
+                    <Link href="/dashboard/dispatch/new">
+                      <Plus /> New load-out
+                    </Link>
+                  </Button>
+                }
+              />
+            </Card>
+          ) : (
+            <ul className="space-y-3" aria-label="Dispatches">
+              {data.dispatches.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/dashboard/dispatch/${d.id}`} className="block rounded-lg border border-border bg-surface p-4 shadow-card transition-colors hover:border-border-strong">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">
+                          {d.repName}
+                          {d.vehicle && <span className="font-normal text-muted-foreground"> · {d.vehicle}</span>}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {d.number}
+                          {d.area && ` · ${d.area}`} · from {d.fromLocation.name}
+                        </p>
+                      </div>
+                      <DispatchStatusBadge status={d.status} />
+                    </div>
+                    <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums">
+                      <span>Loaded <strong>{d.totals.loadedPacks}</strong> pks</span>
+                      <span>Returned <strong>{d.totals.returnedPacks}</strong></span>
+                      <span>Sold <strong>{d.totals.soldPacks}</strong></span>
+                      <span className="font-semibold">{formatNaira(d.totals.expected)}</span>
+                      {d.totals.shortfall !== null && Number(d.totals.shortfall) !== 0 && (
+                        <span className={Number(d.totals.shortfall) > 0 ? "font-semibold text-warning-soft-foreground" : "text-success-soft-foreground"}>
+                          {Number(d.totals.shortfall) > 0 ? `Short ${formatNaira(d.totals.shortfall)}` : `Over ${formatNaira(-Number(d.totals.shortfall))}`}
+                        </span>
+                      )}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
