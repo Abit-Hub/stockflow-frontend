@@ -11,3 +11,5 @@ export { dashboardApi } from './dashboard.api';
 export { usersApi } from './users.api';
 export { settingsApi } from './settings.api';
 export { locationsApi, businessApi } from './locations.api';
+
+export { dispatchApi } from './dispatch.api';
