@@ -309,3 +309,42 @@ export interface AuditEntry {
   createdAt: string;
   user: { id: string; name: string };
 }
+
+export type GroupBy = 'day' | 'week' | 'month';
+
+export interface ReportSize {
+  productId: string;
+  name: string;
+  packsPerCarton: number | null;
+  packsSold: number;
+  sales: number;
+  share: number;
+  loadedPacks: number;
+  returnedPacks: number;
+  returnRate: number | null;
+  sellThrough: number | null;
+  costMissing: boolean;
+  grossProfit: number | null;
+}
+
+export interface Report {
+  range: { from: string; to: string; groupBy: GroupBy; timezone: string };
+  totals: {
+    sales: number;
+    expenses: number;
+    net: number;
+    transactions: number;
+    packsSold: number;
+    costOfGoods: number | null;
+    grossProfit: number | null;
+    /** null when a sold size has no cost price yet */
+    profit: number | null;
+    costComplete: boolean;
+    missingCostSizes: { productId: string; name: string }[];
+  };
+  series: { bucket: string; sales: number; expenses: number; net: number; transactions: number }[];
+  sizes: ReportSize[];
+  expensesByCategory: { category: string; amount: number }[];
+  cash: { cash: number; transfer: number; collected: number; expected: number; shortfall: number };
+  days: { withActivity: number; closed: number };
+}

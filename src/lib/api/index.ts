@@ -15,3 +15,4 @@ export { locationsApi, businessApi } from './locations.api';
 export { dispatchApi } from './dispatch.api';
 export { reviewApi } from './review.api';
 export { expenseApi } from './expense.api';
+export { reportApi } from './report.api';
