@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { History, PackagePlus, Pencil, Plus, SlidersHorizontal } from "lucide-react";
+import { History, PackagePlus, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
@@ -16,6 +16,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   Field,
@@ -43,6 +44,7 @@ type Dialog =
   | { kind: "restock"; product: Product }
   | { kind: "adjust"; product: Product }
   | { kind: "prices"; product: Product }
+  | { kind: "delete"; product: Product }
   | null;
 
 export default function ProductsPage() {
@@ -149,6 +151,9 @@ function Products() {
       </IconButton>
       <IconButton aria-label={`Edit ${p.name}`} onClick={() => setDialog({ kind: "edit", product: p })}>
         <Pencil />
+      </IconButton>
+      <IconButton aria-label={`Delete ${p.name}`} onClick={() => setDialog({ kind: "delete", product: p })}>
+        <Trash2 />
       </IconButton>
       <IconButton aria-label={`Price history of ${p.name}`} onClick={() => setDialog({ kind: "prices", product: p })}>
         <History />
@@ -285,6 +290,28 @@ function Products() {
       {dialog?.kind === "adjust" && (
         <AdjustForm product={dialog.product} onClose={() => setDialog(null)} onDone={(n) => done(`${dialog.product.name}: stock is now ${formatStock(n, dialog.product.packsPerCarton)}`)} />
       )}
+      <ConfirmDialog
+        open={dialog?.kind === "delete"}
+        title={dialog?.kind === "delete" ? `Delete ${dialog.product.name}?` : ""}
+        message={
+          dialog?.kind === "delete"
+            ? `It disappears from the till and the product list. Past sales and reports keep it.${dialog.product.quantity > 0 ? ` It still has ${dialog.product.quantity} packs in stock, which will no longer be counted as sellable.` : ""}`
+            : ""
+        }
+        confirmLabel="Delete"
+        onCancel={() => setDialog(null)}
+        onConfirm={async () => {
+          if (dialog?.kind !== "delete") return;
+          const name = dialog.product.name;
+          try {
+            await productsApi.delete(dialog.product.id);
+            done(`${name} deleted`);
+          } catch (err) {
+            setDialog(null);
+            toast.error(getApiError(err));
+          }
+        }}
+      />
       {dialog?.kind === "prices" && <PriceHistory product={dialog.product} onClose={() => setDialog(null)} />}
     </div>
   );
