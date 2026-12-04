@@ -1,3 +1,4 @@
+import { submitWrite } from "../offline/submit";
 import { apiClient } from "./client";
 import type { Customer, Debtors, Statement } from "@/types";
 
@@ -37,8 +38,9 @@ export const customerApi = {
     const { data } = await apiClient.get<{ data: Debtors }>("/customers/debtors");
     return data.data;
   },
-  pay: async (id: string, input: NewPayment): Promise<void> => {
-    await apiClient.post(`/customers/${id}/payments`, input);
+  pay: async (id: string, input: NewPayment & { clientId: string }, who = "customer"): Promise<{ queued: boolean }> => {
+    const r = await submitWrite({ kind: "payment", method: "post", url: `/customers/${id}/payments`, body: input, label: `Payment from ${who}, ₦${input.amount.toLocaleString("en-NG")}` });
+    return { queued: r.queued };
   },
   /** Owner: applied at once. Manager: sent for approval. */
   voidPayment: async (paymentId: string, reason: string): Promise<{ applied: boolean }> => {

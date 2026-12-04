@@ -7,6 +7,7 @@ import {
   History,
   LayoutDashboard,
   Package,
+  RefreshCw,
   PackageOpen,
   Settings,
   ShoppingCart,
@@ -51,6 +52,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/categories", label: "Categories", icon: Folder, roles: MANAGEMENT },
   { href: "/dashboard/stock", label: "Stock history", icon: PackageOpen, roles: MANAGEMENT },
   { href: "/dashboard/team", label: "Team", icon: Users, roles: ["OWNER"] },
+  { href: "/dashboard/sync", label: "Sync", icon: RefreshCw, roles: ALL },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, roles: ["OWNER"] },
 ];
 

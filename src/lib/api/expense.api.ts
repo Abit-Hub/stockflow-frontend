@@ -1,5 +1,6 @@
 import { apiClient } from "./client";
-import type { Expense, ExpenseCategory } from "@/types";
+import { submitWrite } from "../offline/submit";
+import type { ExpenseCategory } from "@/types";
 
 export const CATEGORIES: { value: ExpenseCategory; label: string }[] = [
   { value: "FUEL", label: "Fuel" },
@@ -28,9 +29,10 @@ export interface ExpenseEdit {
 }
 
 export const expenseApi = {
-  create: async (input: NewExpense): Promise<Expense> => {
-    const { data } = await apiClient.post<{ data: { expense: Expense } }>("/expenses", input);
-    return data.data.expense;
+  /** `queued: true` means there was no signal; it is kept on this device and sent later. */
+  create: async (input: NewExpense & { clientId: string }): Promise<{ queued: boolean }> => {
+    const r = await submitWrite({ kind: "expense", method: "post", url: "/expenses", body: input, label: `Expense: ${input.item}, ₦${input.amount.toLocaleString("en-NG")}` });
+    return { queued: r.queued };
   },
   /** Owner: applied at once. Manager: sent for approval. */
   update: async (id: string, body: ExpenseEdit): Promise<{ applied: boolean }> => {

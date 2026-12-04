@@ -23,6 +23,8 @@ import PrintReceiptModal from "@/components/PrintReceiptModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
 import { useCart } from "@/components/pos/cart";
+import { newClientId } from "@/lib/offline/submit";
+import { nextProvisionalNumber } from "@/lib/offline/outbox";
 import { CartLines } from "@/components/pos/CartLines";
 import { ChargeBar } from "@/components/pos/ChargeBar";
 import { PaymentModal, type PaymentResult } from "@/components/pos/PaymentModal";
@@ -59,6 +61,8 @@ export default function POSPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // One id per sale attempt: a retry of the same sale reuses it, so it can never be recorded twice
+  const saleId = useRef<string | null>(null);
   const [lastSale, setLastSale] = useState<Sale | null>(null);
   const [receiptSale, setReceiptSale] = useState<Sale | null>(null);
   const [scanFeedback, setScanFeedback] = useState<{ text: string; ok: boolean } | null>(null);
@@ -216,19 +220,57 @@ export default function POSPage() {
   const checkout = async (p: PaymentResult) => {
     setSubmitting(true);
     try {
-      const res = await salesApi.create({
-        items: cart.lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
-        discount: p.discount,
+      saleId.current ??= newClientId();
+      const subtotal = cart.subtotal;
+      const off = p.discountType === "PERCENTAGE" ? (subtotal * p.discount) / 100 : p.discount;
+      const total = Math.max(0, subtotal - off);
+      const provisional: Sale = {
+        id: saleId.current,
+        invoiceNumber: nextProvisionalNumber(),
+        subtotal: String(subtotal),
+        discount: String(p.discount),
         discountType: p.discountType,
-        paymentMethod: p.paymentMethod,
-        amountPaid: p.amountPaid,
-        customerId: p.customerId,
-        amountTendered: p.amountTendered,
+        total: String(total),
+        paymentMethod: p.paymentMethod as Sale["paymentMethod"],
+        amountTendered: p.amountTendered != null ? String(p.amountTendered) : null,
+        changeGiven: p.amountTendered != null ? String(Math.max(0, p.amountTendered - total)) : null,
         customerName: p.customerName,
         customerPhone: p.customerPhone,
-      });
+        isVoid: false,
+        createdAt: new Date().toISOString(),
+        cashier: { id: user?.id ?? "", name: user?.name ?? "" },
+        items: cart.lines.map((l) => ({
+          id: l.product.id,
+          quantity: l.quantity,
+          unitPrice: l.product.sellingPrice,
+          unitCost: "0",
+          subtotal: String(Number(l.product.sellingPrice) * l.quantity),
+          product: { id: l.product.id, name: l.product.name, sku: l.product.sku },
+        })),
+        provisional: true,
+      };
+      const res = await salesApi.create(
+        {
+          clientId: saleId.current,
+          soldAt: new Date().toISOString(),
+          expectedTotal: total,
+          items: cart.lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })),
+          discount: p.discount,
+          discountType: p.discountType,
+          paymentMethod: p.paymentMethod,
+          amountPaid: p.amountPaid,
+          customerId: p.customerId,
+          amountTendered: p.amountTendered,
+          customerName: p.customerName,
+          customerPhone: p.customerPhone,
+        },
+        provisional,
+      );
+      saleId.current = null;
       setPayOpen(false);
-      setLastSale(res.data.sale);
+      setLastSale(res.sale);
+      if (res.queued) toast.success("No signal: sale saved on this phone and will be sent when you are online");
+      else if (res.repriced) toast.error("A price changed since you added it. The sale was recorded at the current price.");
       cart.clear();
       fetchProducts(1); // stock has changed
     } catch (err) {

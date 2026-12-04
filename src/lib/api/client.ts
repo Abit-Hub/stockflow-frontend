@@ -32,9 +32,17 @@ apiClient.interceptors.request.use(
 );
 
 // Response interceptor: on 401, try once to refresh the access token and retry
-let refreshPromise: Promise<string | null> | null = null;
+// 'offline' means we could not reach the server at all, which is not the same as being signed out
+let refreshPromise: Promise<string | null | 'offline'> | null = null;
 
-const refreshAccessToken = (): Promise<string | null> => {
+let networkDown = false;
+const setNetwork = (down: boolean) => {
+  if (typeof window === 'undefined' || down === networkDown) return;
+  networkDown = down;
+  window.dispatchEvent(new Event(down ? 'sf:network-down' : 'sf:network-up'));
+};
+
+const refreshAccessToken = (): Promise<string | null | 'offline'> => {
   if (!refreshPromise) {
     const refreshToken = Cookies.get('refreshToken');
     refreshPromise = refreshToken
@@ -49,7 +57,7 @@ const refreshAccessToken = (): Promise<string | null> => {
             });
             return token;
           })
-          .catch(() => null)
+          .catch((e) => (e?.response ? null : 'offline'))
           .finally(() => {
             refreshPromise = null;
           })
@@ -67,14 +75,19 @@ const forceLogout = () => {
 };
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    setNetwork(false);
+    return response;
+  },
   async (error) => {
     const original = error.config;
+    setNetwork(!error.response);
     const isAuthCall = original?.url?.startsWith('/auth/');
 
     if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
       original._retry = true;
       const newToken = await refreshAccessToken();
+      if (newToken === 'offline') return Promise.reject(error); // keep the session; try again with signal
       if (newToken) {
         original.headers['Authorization'] = `Bearer ${newToken}`;
         return apiClient(original);

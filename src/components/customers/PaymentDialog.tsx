@@ -27,8 +27,8 @@ export function PaymentDialog({ customerId, name, balance, onClose }: { customer
     setBusy(true);
     setError("");
     try {
-      await customerApi.pay(customerId, { amount: value, method, note: note.trim() || undefined, clientId });
-      toast.success(value === balance ? `${name} has paid in full` : "Payment recorded");
+      const r = await customerApi.pay(customerId, { amount: value, method, note: note.trim() || undefined, clientId }, name);
+      toast.success(r.queued ? "No signal: payment saved on this phone and will be sent when you are online" : value === balance ? `${name} has paid in full` : "Payment recorded");
       for (const key of ["debtors", "customers", "statement", "report"]) queryClient.invalidateQueries({ queryKey: [key] });
       onClose();
     } catch (err) {

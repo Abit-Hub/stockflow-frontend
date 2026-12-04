@@ -89,8 +89,12 @@ export default function DispatchPage() {
       const changes = rows
         .filter((r) => r.loaded !== r.l.loadedPacks || r.returned !== r.l.returnedPacks)
         .map((r) => ({ productId: r.l.productId, loadedPacks: r.loaded, returnedPacks: r.returned }));
-      refresh(await dispatchApi.updateLines(id, changes));
-      toast.success("Saved");
+      const r = await dispatchApi.updateLines(id, changes, `Counts for ${d.number}`);
+      if (r.queued) toast.success("No signal: saved on this phone and will be sent when you are online");
+      else {
+        refresh(r.dispatch);
+        toast.success("Saved");
+      }
     } catch (err) {
       setActionError(getApiError(err));
     } finally {
@@ -103,10 +107,14 @@ export default function DispatchPage() {
     setActionError("");
     try {
       if (kind === "reconcile") {
-        refresh(await dispatchApi.reconcile(id, { cashCollected: num(cash), transferCollected: num(transfer), credits: toCredits(creditLines), overrideLimit: override || undefined }));
-        queryClient.invalidateQueries({ queryKey: ["customers"] });
-        queryClient.invalidateQueries({ queryKey: ["debtors"] });
-        toast.success("Reconciled");
+        const r = await dispatchApi.reconcile(id, { cashCollected: num(cash), transferCollected: num(transfer), credits: toCredits(creditLines), overrideLimit: override || undefined }, `Reconcile ${d.number}`);
+        if (r.queued) toast.success("No signal: saved on this phone and will be sent when you are online");
+        else {
+          refresh(r.dispatch);
+          queryClient.invalidateQueries({ queryKey: ["customers"] });
+          queryClient.invalidateQueries({ queryKey: ["debtors"] });
+          toast.success("Reconciled");
+        }
       } else {
         refresh(await dispatchApi.cancel(id));
         toast.success("Cancelled. Stock is back in the warehouse.");

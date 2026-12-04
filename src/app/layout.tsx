@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { RegisterSW } from "@/components/offline/RegisterSW";
 import Providers from "@/components/Providers";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeProvider";
 
@@ -20,6 +21,8 @@ const body = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: { default: "StockFlow", template: "%s | StockFlow" },
   description: "Inventory, point of sale and sales reporting for your shop.",
+  appleWebApp: { capable: true, title: "StockFlow", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
@@ -42,6 +45,7 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased">
         <Providers>{children}</Providers>
+        <RegisterSW />
       </body>
     </html>
   );

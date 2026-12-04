@@ -7,13 +7,15 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { reviewApi } from "@/lib/api";
 import { LogOut, MoreHorizontal, Moon, Store, Sun } from "lucide-react";
-import { Button, Sheet } from "@/components/ui";
+import { Button, ConfirmDialog, Sheet } from "@/components/ui";
 import { useTheme } from "@/components/ThemeProvider";
 import { FALLBACK_SETTINGS, useSettings } from "@/hooks/useSettings";
 import { cn } from "@/lib/utils";
 import { ROLE_LABELS, label as roleLabel } from "@/lib/format";
 import type { User } from "@/types";
 import { isActivePath, navFor } from "./nav";
+import { SyncBadge } from "@/components/offline/SyncBadge";
+import { useOutbox } from "@/lib/offline/hooks";
 
 interface Props {
   user: User;
@@ -67,8 +69,13 @@ function Person({ user }: { user: User }) {
   );
 }
 
-export function AppShell({ user, onLogout, children }: Props) {
+export function AppShell({ user, onLogout: doLogout, children }: Props) {
   const pathname = usePathname();
+  const { waiting, attention } = useOutbox();
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const unsent = waiting.length + attention.length;
+  // Signing out wipes this phone's saved copies; unsent work must not be forgotten silently
+  const onLogout = () => (unsent > 0 ? setConfirmLogout(true) : doLogout());
   const [moreOpen, setMoreOpen] = useState(false);
   const { settings } = useSettings();
   const shopName = settings !== FALLBACK_SETTINGS ? settings.businessName : undefined;
@@ -93,8 +100,9 @@ export function AppShell({ user, onLogout, children }: Props) {
     <div className="min-h-dvh bg-background">
       {/* Laptops and desktops: fixed sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 print:!hidden flex-col border-r border-border bg-surface lg:flex">
-        <div className="border-b border-border px-5 py-4">
+        <div className="space-y-2 border-b border-border px-5 py-4">
           <Brand shopName={shopName} />
+          <SyncBadge />
         </div>
         <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
           {items.map((item) => {
@@ -122,6 +130,7 @@ export function AppShell({ user, onLogout, children }: Props) {
       {/* Phones and tablets: slim top bar */}
       <header className="sticky top-0 z-30 flex h-14 print:hidden items-center border-b border-border bg-surface px-4 lg:hidden">
         <Brand shopName={shopName} />
+        <SyncBadge className="ml-auto" />
       </header>
 
       <div className="lg:pl-64 print:!pl-0">
@@ -172,6 +181,18 @@ export function AppShell({ user, onLogout, children }: Props) {
           </li>
         </ul>
       </nav>
+
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Log out with unsent work?"
+        message={`${unsent} item${unsent === 1 ? " is" : "s are"} still waiting to be sent from this phone. Log out only after they are sent, or they may be lost.`}
+        confirmLabel="Log out anyway"
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setConfirmLogout(false);
+          doLogout();
+        }}
+      />
 
       <Sheet open={moreOpen} onOpenChange={setMoreOpen} title="More">
         <div className="space-y-4">
