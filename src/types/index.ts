@@ -7,6 +7,9 @@ export interface User {
   createdAt: string;
   /** Returned by /auth/me */
   business?: Business;
+  /** The one location this person works at; null/absent = all */
+  locationId?: string | null;
+  location?: { id: string; name: string } | null;
 }
 
 export type BusinessMode = 'RETAIL' | 'DISTRIBUTION';
@@ -77,6 +80,7 @@ export interface Product {
   reorderLevel: number;
   /** Packs in one carton, for products counted by the carton */
   packsPerCarton?: number | null;
+  packWeightGrams?: number | null;
   cartons?: number;
   loosePacks?: number;
   stockByLocation?: { locationId: string; locationName: string; packs: number }[];
@@ -100,7 +104,7 @@ export interface Category {
 }
 
 export type PaymentMethod = 'CASH' | 'TRANSFER' | 'POS';
-export type StockLogType = 'IN' | 'OUT' | 'ADJUSTMENT';
+export type StockLogType = 'IN' | 'OUT' | 'ADJUSTMENT' | 'TRANSFER';
 export type DiscountType = 'AMOUNT' | 'PERCENTAGE';
 
 export interface SaleItem {
@@ -152,6 +156,7 @@ export interface StockLog {
   createdAt: string;
   product: { id: string; name: string; sku: string };
   user: { id: string; name: string };
+  location?: { id: string; name: string };
 }
 
 export interface DashboardStats {
@@ -335,6 +340,8 @@ export interface ReportSize {
 
 export interface Report {
   range: { from: string; to: string; groupBy: GroupBy; timezone: string };
+  /** Set when the figures are for one location; expenses and credit are still whole-business */
+  scope?: { locationId: string | null; wholeBusinessFigures: string[] };
   totals: {
     sales: number;
     expenses: number;
@@ -405,4 +412,74 @@ export interface Statement {
   entries: StatementEntry[];
   message: string | null;
   whatsappUrl: string | null;
+}
+
+export type TransferStatus = 'IN_TRANSIT' | 'RECEIVED' | 'CANCELLED';
+
+export interface TransferLine {
+  id: string;
+  productId: string;
+  packsSent: number;
+  packsReceived: number | null;
+  product: { id: string; name: string; sku: string; packsPerCarton: number | null };
+}
+
+export interface Transfer {
+  id: string;
+  number: string;
+  status: TransferStatus;
+  note: string | null;
+  receiveNote: string | null;
+  sentAt: string;
+  receivedAt: string | null;
+  cancelledAt: string | null;
+  fromLocation: { id: string; name: string };
+  toLocation: { id: string; name: string };
+  createdBy: { id: string; name: string };
+  receivedBy: { id: string; name: string } | null;
+  fromLocationId: string;
+  toLocationId: string;
+  lines: TransferLine[];
+}
+
+export interface RawMaterial {
+  id: string;
+  name: string;
+  unit: string;
+  isMain: boolean;
+  isActive: boolean;
+  reorderLevel: string | null;
+  onHand: number;
+  low: boolean;
+  levels: { id: string; locationId: string; qty: string; avgCost: string; location: { id: string; name: string } }[];
+}
+
+export interface MaterialPurchase {
+  id: string;
+  qty: string;
+  unitCost: string;
+  date: string;
+  supplier: string | null;
+  isVoid: boolean;
+  material: { id: string; name: string; unit: string };
+  location: { id: string; name: string };
+}
+
+export interface ProductionBatch {
+  id: string;
+  number: string;
+  date: string;
+  status: 'COMPLETED' | 'VOID';
+  locationId: string;
+  otherCosts: string;
+  totalCost: string;
+  note: string | null;
+  voidReason: string | null;
+  yield: number | null;
+  usualYield: number | null;
+  belowUsual: boolean;
+  location: { id: string; name: string };
+  createdBy: { id: string; name: string };
+  inputs: { id: string; qty: string; unitCost: string; cost: string; material: { id: string; name: string; unit: string; isMain: boolean } }[];
+  outputs: { id: string; packs: number; gramsPerPack: number; allocatedCost: string; costPerPack: string; product: { id: string; name: string; sku: string; packsPerCarton: number | null } }[];
 }

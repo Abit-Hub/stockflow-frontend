@@ -23,6 +23,7 @@ interface CreateProductData {
   quantity: number;
   reorderLevel?: number;
   packsPerCarton?: number | null;
+  packWeightGrams?: number | null;
   imageUrl?: string;
 }
 

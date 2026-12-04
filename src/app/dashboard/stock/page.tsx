@@ -22,7 +22,7 @@ import {
 
 const PAGE_SIZE = 50;
 type TypeFilter = "all" | "IN" | "OUT" | "ADJUSTMENT";
-const TONE = { IN: "success", OUT: "danger", ADJUSTMENT: "info" } as const;
+const TONE = { IN: "success", OUT: "danger", ADJUSTMENT: "info", TRANSFER: "warning" } as const;
 
 /** "+12" / "-3" with an explicit sign, so direction never depends on colour. */
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
@@ -87,6 +87,7 @@ export default function StockPage() {
       ),
     },
     { key: "type", header: "What happened", cell: typeBadge },
+    { key: "location", header: "Where", cell: (l) => <span className="text-sm">{l.location?.name ?? "—"}</span> },
     { key: "qty", header: "Change", align: "right", cell: change },
     {
       key: "levels",

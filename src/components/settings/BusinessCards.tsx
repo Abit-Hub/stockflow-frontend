@@ -115,6 +115,11 @@ export function LocationsCard() {
                 </span>
                 <span className="flex items-center gap-1">
                   <IconButton aria-label={`Rename ${l.name}`} onClick={() => setEditing({ id: l.id, name: l.name })}><Pencil /></IconButton>
+                  {!l.isDefault && l.isActive && (
+                    <Button variant="soft" size="sm" disabled={busy} onClick={() => run(() => locationsApi.update(l.id, { isDefault: true }), `${l.name} is now the main location`)}>
+                      Make main
+                    </Button>
+                  )}
                   {!l.isDefault && (
                     <Button variant="secondary" size="sm" disabled={busy} onClick={() => run(() => locationsApi.update(l.id, { isActive: !l.isActive }), l.isActive ? "Location turned off" : "Location turned on")}>
                       {l.isActive ? "Turn off" : "Turn on"}

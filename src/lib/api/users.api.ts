@@ -5,6 +5,7 @@ export interface TeamUser extends User {
   isActive: boolean;
   lastLogin: string | null;
   createdAt: string;
+  locationId?: string | null;
 }
 
 export const usersApi = {
@@ -15,7 +16,7 @@ export const usersApi = {
 
   update: async (
     id: string,
-    changes: { role?: User['role']; isActive?: boolean }
+    changes: { role?: User['role']; isActive?: boolean; locationId?: string | null }
   ): Promise<TeamUser> => {
     const { data } = await apiClient.patch<{ data: { user: TeamUser } }>(`/users/${id}`, changes);
     return data.data.user;

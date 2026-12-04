@@ -10,7 +10,7 @@ export const locationsApi = {
     const { data } = await apiClient.post<{ data: { location: Location } }>("/locations", { name });
     return data.data.location;
   },
-  update: async (id: string, patch: { name?: string; isActive?: boolean }): Promise<Location> => {
+  update: async (id: string, patch: { name?: string; isActive?: boolean; isDefault?: true }): Promise<Location> => {
     const { data } = await apiClient.patch<{ data: { location: Location } }>(`/locations/${id}`, patch);
     return data.data.location;
   },
