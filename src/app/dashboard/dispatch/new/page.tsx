@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { format } from "date-fns";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, X } from "lucide-react";
@@ -21,6 +22,8 @@ export default function NewLoadOutPage() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const today = format(new Date(), "yyyy-MM-dd");
+  const [date, setDate] = useState(today);
   const [rep, setRep] = useState("");
   const [vehicle, setVehicle] = useState("");
   const [area, setArea] = useState("");
@@ -50,6 +53,7 @@ export default function NewLoadOutPage() {
     try {
       const d = await dispatchApi.create({
         clientId,
+        date,
         repName: rep.trim(),
         vehicle: vehicle.trim() || undefined,
         area: area.trim() || undefined,
@@ -74,13 +78,16 @@ export default function NewLoadOutPage() {
       <Link href="/dashboard/dispatch" className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Dispatch
       </Link>
-      <PageHeader title="New load-out" description="Stock leaves the warehouse as soon as you save." />
+      <PageHeader title="New load-out" description={date === today ? "Stock leaves the warehouse as soon as you save." : `Recording ${date}. Stock leaves the warehouse now, so restock first if it was already counted out.`} />
 
       <form onSubmit={submit} className="space-y-5">
         {error && <Alert tone="danger">{error}</Alert>}
 
         <Card className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Date" hint="Change it to record a past day">
+              <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} required />
+            </Field>
             <Field label="Rep or driver" required>
               <Input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Emeka" required minLength={2} maxLength={60} data-autofocus />
             </Field>
