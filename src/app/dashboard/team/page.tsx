@@ -146,7 +146,7 @@ export default function TeamPage() {
                       Last signed in: {u.lastLogin ? formatDateTime(u.lastLogin) : "never"}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap">
                     <Field label={`Role for ${u.name}`} hideLabel>
                       <Select value={u.role} disabled={self} onChange={(e) => askRole(u, e.target.value as Role)} className="w-40">
                         {ROLES.map((r) => (

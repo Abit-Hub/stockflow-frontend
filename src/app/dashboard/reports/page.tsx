@@ -144,11 +144,11 @@ export default function ReportsPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Sales" value={formatNaira(data.totals.sales)} note={prev && <Change now={data.totals.sales} before={prev.totals.sales} />} tone="info" />
             <StatCard label="Expenses" value={formatNaira(data.totals.expenses)} note={prev && <Change now={data.totals.expenses} before={prev.totals.expenses} />} tone="warning" />
-            <StatCard label="Net (sales − expenses)" value={formatNaira(data.totals.net)} note={prev && <Change now={data.totals.net} before={prev.totals.net} />} tone="success" />
+            <StatCard label="Net (sales − expenses)" value={data.scope?.locationId ? "Whole business" : formatNaira(data.totals.net)} note={data.scope?.locationId ? "Expenses are not split by location" : prev && <Change now={data.totals.net} before={prev.totals.net} />} tone="success" />
             <StatCard
               label="Profit"
-              value={data.totals.profit === null ? "Incomplete" : formatNaira(data.totals.profit)}
-              note={data.totals.profit === null ? "Needs cost prices" : prev?.totals.profit != null ? <Change now={data.totals.profit} before={prev.totals.profit} /> : "After cost of goods and expenses"}
+              value={data.scope?.locationId ? "Whole business" : data.totals.profit === null ? "Incomplete" : formatNaira(data.totals.profit)}
+              note={data.scope?.locationId ? "Expenses are not split by location" : data.totals.profit === null ? "Needs cost prices" : prev?.totals.profit != null ? <Change now={data.totals.profit} before={prev.totals.profit} /> : "After cost of goods and expenses"}
               tone="info"
             />
           </div>
