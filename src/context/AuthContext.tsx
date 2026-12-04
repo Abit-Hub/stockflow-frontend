@@ -69,8 +69,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(response.data.user);
         rememberUser(response.data.user);
       } catch (error) {
-        if (!(error as { response?: unknown })?.response) {
-          // No signal is not the same as signed out: carry on with who was here last
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        if (status !== 401) {
+          // No signal, a busy server (429) or a hiccup (5xx) is not the same as signed out: carry on with who was here last
           const saved = savedUser();
           if (saved) setUser(saved);
         } else {

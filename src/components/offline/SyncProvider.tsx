@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { apiClient } from "@/lib/api/client";
-import { categoriesApi, customerApi, locationsApi } from "@/lib/api";
+import { customerApi, locationsApi } from "@/lib/api";
 import { saveCatalog } from "@/lib/offline/catalog";
 import { clearIdentity, saveIdentity } from "@/lib/offline/identity";
 import { listItems, isWaiting, releaseStuck } from "@/lib/offline/outbox";
@@ -34,6 +34,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const warming = useRef(false);
+  const lastWarm = useRef(0);
 
   useEffect(() => {
     if (!user) {
@@ -44,12 +45,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     const distribution = user.business?.mode === "DISTRIBUTION";
 
     const warm = async () => {
-      if (warming.current || !navigator.onLine) return;
+      // Not more than every 4 minutes: the server limits how often one address may ask
+      if (warming.current || !navigator.onLine || Date.now() - lastWarm.current < 4 * 60_000) return;
       const pending = (await listItems()).some(isWaiting);
       if (pending) return; // the server's stock figures are not final until our waiting sales are in
       warming.current = true;
       try {
         await warmCatalog();
+        lastWarm.current = Date.now();
         if (distribution) {
           // Pages that reps use with no signal: keep their data fresh in the saved copy
           await Promise.allSettled([
@@ -59,7 +62,6 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
             qc.prefetchQuery({ queryKey: ["locations"], queryFn: locationsApi.getAll }),
           ]);
         }
-        await categoriesApi.getAll().catch(() => undefined);
       } catch {
         /* offline or busy: try again later */
       } finally {
@@ -80,7 +82,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       void warm();
     });
     const onOnline = () => {
-      tick();
+      void syncNow({ manual: true }); // signal is back: do not wait out the backoff set while offline
       void warm();
     };
     const onVisible = () => {

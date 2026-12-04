@@ -31,12 +31,13 @@ interface CreateSaleData {
 
 export const salesApi = {
   create: async (saleData: CreateSaleData & { clientId: string }, provisional: Sale): Promise<{ sale: Sale; queued: boolean; repriced: boolean }> => {
+    const packs = provisional.items.reduce((n, i) => n + i.quantity, 0);
     const r = await submitWrite<ApiResponse<{ sale: Sale; repriced?: boolean }>>({
       kind: 'sale',
       method: 'post',
       url: '/sales',
       body: saleData,
-      label: `Sale of ${provisional.items.reduce((n, i) => n + i.quantity, 0)} packs, ₦${Number(provisional.total).toLocaleString('en-NG')}`,
+      label: `Sale of ${packs} ${packs === 1 ? 'pack' : 'packs'}, ₦${Number(provisional.total).toLocaleString('en-NG')}`,
       provisionalNumber: provisional.invoiceNumber,
     });
     if (r.queued) return { sale: provisional, queued: true, repriced: false };
