@@ -315,6 +315,7 @@ function ProductForm({
     quantity: "",
     reorderLevel: String(product?.reorderLevel ?? 5),
     packsPerCarton: product?.packsPerCarton ? String(product.packsPerCarton) : "",
+    packWeightGrams: product?.packWeightGrams ? String(product.packWeightGrams) : "",
   });
   const ppc = Number(f.packsPerCarton) > 0 ? Number(f.packsPerCarton) : null;
   const [busy, setBusy] = useState(false);
@@ -340,6 +341,7 @@ function ProductForm({
         reorderLevel: Number(f.reorderLevel),
         // Only distribution businesses use cartons; leave retail products untouched
         ...(distribution || product?.packsPerCarton ? { packsPerCarton: ppc ?? (editing ? null : undefined) } : {}),
+        ...(distribution || product?.packWeightGrams ? { packWeightGrams: Number(f.packWeightGrams) > 0 ? Number(f.packWeightGrams) : editing ? null : undefined } : {}),
       };
       if (editing) await productsApi.update(product.id, base);
       else await productsApi.create({ ...base, quantity: Number(f.quantity || 0) });
@@ -383,6 +385,11 @@ function ProductForm({
         {(distribution || product?.packsPerCarton) && (
           <Field label="Packs in a carton" hint="Leave empty if this product is not counted by the carton.">
             <Input type="number" inputMode="numeric" min={1} step={1} value={f.packsPerCarton} onChange={set("packsPerCarton")} />
+          </Field>
+        )}
+        {(distribution || product?.packWeightGrams) && (
+          <Field label="Grams in one pack" hint="Used to share a production batch's cost across sizes.">
+            <Input type="number" inputMode="numeric" min={1} step={1} value={f.packWeightGrams} onChange={set("packWeightGrams")} />
           </Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">

@@ -80,6 +80,7 @@ export interface Product {
   reorderLevel: number;
   /** Packs in one carton, for products counted by the carton */
   packsPerCarton?: number | null;
+  packWeightGrams?: number | null;
   cartons?: number;
   loosePacks?: number;
   stockByLocation?: { locationId: string; locationName: string; packs: number }[];
@@ -439,4 +440,46 @@ export interface Transfer {
   fromLocationId: string;
   toLocationId: string;
   lines: TransferLine[];
+}
+
+export interface RawMaterial {
+  id: string;
+  name: string;
+  unit: string;
+  isMain: boolean;
+  isActive: boolean;
+  reorderLevel: string | null;
+  onHand: number;
+  low: boolean;
+  levels: { id: string; locationId: string; qty: string; avgCost: string; location: { id: string; name: string } }[];
+}
+
+export interface MaterialPurchase {
+  id: string;
+  qty: string;
+  unitCost: string;
+  date: string;
+  supplier: string | null;
+  isVoid: boolean;
+  material: { id: string; name: string; unit: string };
+  location: { id: string; name: string };
+}
+
+export interface ProductionBatch {
+  id: string;
+  number: string;
+  date: string;
+  status: 'COMPLETED' | 'VOID';
+  locationId: string;
+  otherCosts: string;
+  totalCost: string;
+  note: string | null;
+  voidReason: string | null;
+  yield: number | null;
+  usualYield: number | null;
+  belowUsual: boolean;
+  location: { id: string; name: string };
+  createdBy: { id: string; name: string };
+  inputs: { id: string; qty: string; unitCost: string; cost: string; material: { id: string; name: string; unit: string; isMain: boolean } }[];
+  outputs: { id: string; packs: number; gramsPerPack: number; allocatedCost: string; costPerPack: string; product: { id: string; name: string; sku: string; packsPerCarton: number | null } }[];
 }

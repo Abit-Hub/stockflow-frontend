@@ -18,3 +18,4 @@ export { expenseApi } from './expense.api';
 export { reportApi } from './report.api';
 export { customerApi } from './customer.api';
 export { transferApi } from './transfer.api';
+export { productionApi } from './production.api';
