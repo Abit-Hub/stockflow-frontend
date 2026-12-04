@@ -30,6 +30,10 @@ export interface NavItem {
   tab?: boolean;
   /** Only for distribution businesses */
   distribution?: boolean;
+  /** Hidden for distribution businesses (counter selling is not their day) */
+  retailOnly?: boolean;
+  /** What a distribution business calls it, and whether it is a phone tab there */
+  dist?: { label?: string; tabLabel?: string; tab?: boolean; order?: number };
 }
 
 const ALL: Role[] = ["OWNER", "MANAGER", "TECHNICIAN"];
@@ -37,27 +41,34 @@ const MANAGEMENT: Role[] = ["OWNER", "MANAGER"];
 
 // One vocabulary for the whole app: these labels match the page titles.
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: MANAGEMENT, tab: true },
-  { href: "/dashboard/dispatch", label: "Dispatch", icon: Truck, roles: MANAGEMENT, tab: true, distribution: true },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: MANAGEMENT, tab: true, dist: { label: "Today", order: 0 } },
+  { href: "/dashboard/dispatch", label: "Dispatch", icon: Truck, roles: MANAGEMENT, tab: true, distribution: true, dist: { order: 1 } },
   { href: "/dashboard/transfers", label: "Transfers", icon: ArrowLeftRight, roles: MANAGEMENT, distribution: true },
-  { href: "/dashboard/production", label: "Production", icon: Factory, roles: MANAGEMENT, distribution: true },
+  { href: "/dashboard/production", label: "Production", icon: Factory, roles: MANAGEMENT, distribution: true, dist: { tab: true, order: 3 } },
   { href: "/dashboard/reports", label: "Reports", icon: LineChart, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/debtors", label: "Debtors", icon: Wallet, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/customers", label: "Customers", icon: Users, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/approvals", label: "Approvals", icon: ClipboardCheck, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/activity", label: "Activity", icon: History, roles: ["OWNER"], distribution: true },
-  { href: "/dashboard/pos", label: "Point of sale", tabLabel: "Sell", icon: ShoppingCart, roles: ALL, tab: true },
-  { href: "/dashboard/products", label: "Products", icon: Package, roles: ALL, tab: true },
-  { href: "/dashboard/sales", label: "Sales", icon: BarChart3, roles: MANAGEMENT, tab: true },
+  { href: "/dashboard/pos", label: "Point of sale", tabLabel: "Sell", icon: ShoppingCart, roles: ALL, tab: true, retailOnly: true },
+  { href: "/dashboard/products", label: "Products", icon: Package, roles: ALL, tab: true, dist: { label: "Stock", order: 2 } },
+  { href: "/dashboard/sales", label: "Sales", icon: BarChart3, roles: MANAGEMENT, tab: true, dist: { label: "Sales log", tab: false } },
   { href: "/dashboard/categories", label: "Categories", icon: Folder, roles: MANAGEMENT },
-  { href: "/dashboard/stock", label: "Stock history", icon: PackageOpen, roles: MANAGEMENT },
+  { href: "/dashboard/stock", label: "Stock history", icon: PackageOpen, roles: MANAGEMENT, dist: { label: "Stock movements" } },
   { href: "/dashboard/team", label: "Team", icon: Users, roles: ["OWNER"] },
   { href: "/dashboard/sync", label: "Sync", icon: RefreshCw, roles: ALL },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, roles: ["OWNER"] },
 ];
 
-export const navFor = (role: Role | undefined, isDistribution = false) =>
-  NAV_ITEMS.filter((i) => role && i.roles.includes(role) && (!i.distribution || isDistribution));
+export const navFor = (role: Role | undefined, isDistribution = false): NavItem[] => {
+  const items = NAV_ITEMS.filter((i) => role && i.roles.includes(role) && (!i.distribution || isDistribution) && !(isDistribution && i.retailOnly));
+  if (!isDistribution) return items;
+  // A distribution business follows its day: today, load-outs, stock, production, then the rest
+  return items
+    .map((i, idx) => ({ i: i.dist ? { ...i, label: i.dist.label ?? i.label, tabLabel: i.dist.tabLabel ?? i.tabLabel, tab: i.dist.tab ?? i.tab } : i, rank: i.dist?.order ?? 100 + idx }))
+    .sort((x, y) => x.rank - y.rank)
+    .map((x) => x.i);
+};
 
 export const isActivePath = (pathname: string, href: string) =>
   href === "/dashboard" ? pathname === "/dashboard" : pathname === href || pathname.startsWith(`${href}/`);
