@@ -46,6 +46,7 @@ const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(function Receipt({ sale
 
       <dl className="space-y-0.5">
         <Row k="Receipt" v={sale.invoiceNumber} />
+        {sale.provisional && <p className="my-1 border border-black p-1 text-center font-bold">PENDING SYNC. Not final until sent.</p>}
         <Row k="Date" v={formatDateTime(sale.createdAt)} />
         <Row k="Served by" v={sale.cashier.name} />
         {sale.customerName && <Row k="Customer" v={sale.customerName} />}
@@ -84,9 +85,11 @@ const Receipt = forwardRef<HTMLDivElement, ReceiptProps>(function Receipt({ sale
         {change !== null && change > 0 && <Row k="Change" v={formatNaira(change)} bold />}
       </dl>
 
-      <div className="my-3 flex justify-center">
-        <Barcode value={sale.invoiceNumber} width={1.4} height={36} fontSize={11} background="#ffffff" lineColor="#000000" />
-      </div>
+      {!sale.provisional && (
+        <div className="my-3 flex justify-center">
+          <Barcode value={sale.invoiceNumber} width={1.4} height={36} fontSize={11} background="#ffffff" lineColor="#000000" />
+        </div>
+      )}
 
       <div className="space-y-0.5 text-center">
         {footerLines.map((line, i) => (

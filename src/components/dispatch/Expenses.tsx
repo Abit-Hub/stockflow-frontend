@@ -35,8 +35,8 @@ export function Expenses({ day, isOwner }: { day: DaySheet; isOwner: boolean }) 
     setBusy(true);
     setError("");
     try {
-      await expenseApi.create({ date: day.date, category, item: item.trim(), amount: Number(amount), note: note.trim() || undefined, clientId });
-      toast.success("Expense added");
+      const r = await expenseApi.create({ date: day.date, category, item: item.trim(), amount: Number(amount), note: note.trim() || undefined, clientId });
+      toast.success(r.queued ? "No signal: expense saved on this phone and will be sent when you are online" : "Expense added");
       setItem("");
       setAmount("");
       setNote("");

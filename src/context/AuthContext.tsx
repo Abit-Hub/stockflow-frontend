@@ -10,6 +10,9 @@ import React, {
 import Cookies from "js-cookie";
 import { authApi } from "@/lib/api";
 import { User } from "@/types";
+import { clearCatalog } from "@/lib/offline/catalog";
+import { clearIdentity } from "@/lib/offline/identity";
+import { clearQueryCache } from "@/lib/offline/queryCache";
 
 interface AuthContextType {
   user: User | null;
@@ -26,6 +29,24 @@ const COOKIE_OPTIONS: Cookies.CookieAttributes = {
   sameSite: "strict",
   secure: typeof window !== "undefined" && window.location.protocol === "https:",
 };
+
+const USER_KEY = "sf_user";
+const rememberUser = (u: User) => localStorage.setItem(USER_KEY, JSON.stringify(u));
+const savedUser = (): User | null => {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Signing out removes the saved copies of customers, balances and products from this device. Unsent work stays, tied to its business. */
+async function forgetDevice() {
+  localStorage.removeItem(USER_KEY);
+  clearIdentity();
+  await Promise.allSettled([clearCatalog(), clearQueryCache()]);
+}
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -46,10 +67,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       try {
         const response = await authApi.getCurrentUser();
         setUser(response.data.user);
+        rememberUser(response.data.user);
       } catch (error) {
-        console.error("Failed to fetch user:", error);
-        Cookies.remove("token");
-        Cookies.remove("refreshToken");
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        if (status !== 401) {
+          // No signal, a busy server (429) or a hiccup (5xx) is not the same as signed out: carry on with who was here last
+          const saved = savedUser();
+          if (saved) setUser(saved);
+        } else {
+          console.error("Failed to fetch user:", error);
+          Cookies.remove("token");
+          Cookies.remove("refreshToken");
+        }
       } finally {
         setIsLoading(false);
       }
@@ -62,6 +91,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const handleUnauthorized = () => {
       setUser(null);
+      void forgetDevice();
     };
 
     window.addEventListener('auth:unauthorized', handleUnauthorized);
@@ -77,6 +107,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     // Set user state
     setUser(response.data.user);
+    rememberUser(response.data.user);
   };
 
   const register = async (businessName: string, name: string, email: string, password: string) => {
@@ -105,6 +136,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       Cookies.remove("token");
       Cookies.remove("refreshToken");
       setUser(null);
+      await forgetDevice();
     }
   };
 

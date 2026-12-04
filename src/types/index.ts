@@ -136,6 +136,8 @@ export interface Sale {
   createdAt: string;
   cashier: { id: string; name: string };
   items: SaleItem[];
+  /** Made with no signal: the number is local and the server has not seen it yet */
+  provisional?: boolean;
 }
 
 export interface SaleSummary {

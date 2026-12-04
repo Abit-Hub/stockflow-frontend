@@ -1,10 +1,19 @@
+import { classify } from '../offline/classify';
+import { loadCategories } from '../offline/catalog';
 import { apiClient } from './client';
 import { ApiResponse, Category } from '@/types';
 
 export const categoriesApi = {
   getAll: async (): Promise<ApiResponse<{ categories: Category[] }>> => {
-    const { data } = await apiClient.get<ApiResponse<{ categories: Category[] }>>('/categories');
-    return data;
+    try {
+      const { data } = await apiClient.get<ApiResponse<{ categories: Category[] }>>('/categories');
+      return data;
+    } catch (err) {
+      if (classify(err).kind !== 'network') throw err;
+      const saved = await loadCategories();
+      if (!saved) throw err;
+      return { success: true, data: { categories: saved.items } } as ApiResponse<{ categories: Category[] }>;
+    }
   },
 
   getById: async (id: string): Promise<ApiResponse<{ category: Category }>> => {

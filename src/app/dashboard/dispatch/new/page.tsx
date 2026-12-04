@@ -56,8 +56,13 @@ export default function NewLoadOutPage() {
         fromLocationId: locationId || undefined,
         lines: rows.map((r) => ({ productId: r.productId, loadedPacks: Number(r.packs) })),
       });
-      toast.success(`${d.number} loaded out`);
-      router.push(`/dashboard/dispatch/${d.id}`);
+      if (d.queued) {
+        toast.success("No signal: load-out saved on this phone and will be sent when you are online");
+        router.push("/dashboard/dispatch");
+        return;
+      }
+      toast.success(`${d.dispatch.number} loaded out`);
+      router.push(`/dashboard/dispatch/${d.dispatch.id}`);
     } catch (err) {
       setError(getApiError(err));
       setBusy(false);
