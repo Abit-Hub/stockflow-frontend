@@ -68,12 +68,15 @@ export const ROLE_HINTS: Record<Role, string> = {
   TECHNICIAN: "Sells and looks up prices and stock",
 };
 
-export type PaymentMethod = "CASH" | "TRANSFER" | "POS";
+export type PaymentMethod = "CASH" | "TRANSFER" | "POS" | "CREDIT";
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   CASH: "Cash",
   TRANSFER: "Bank transfer",
   POS: "Card machine",
+  CREDIT: "On credit",
 };
+/** The ways money can actually be received (credit is the absence of money). */
+export const RECEIPT_METHODS = ["CASH", "TRANSFER", "POS"] as const;
 
 export type StockLogType = "IN" | "OUT" | "ADJUSTMENT";
 export const STOCK_TYPE_LABELS: Record<StockLogType, string> = {

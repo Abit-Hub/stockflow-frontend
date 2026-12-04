@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { ChevronLeft, ChevronRight, Download, TrendingDown, TrendingUp } from "lucide-react";
@@ -164,9 +165,21 @@ export default function ReportsPage() {
               <dl className="mt-2 space-y-2 tabular-nums">
                 <div className="flex justify-between"><dt>Cash</dt><dd className="font-semibold">{formatNaira(data.cash.cash)}</dd></div>
                 <div className="flex justify-between"><dt>Transfers</dt><dd className="font-semibold">{formatNaira(data.cash.transfer)}</dd></div>
+                {!!data.cash.onCredit && <div className="flex justify-between"><dt>Given on credit</dt><dd className="font-semibold">{formatNaira(data.cash.onCredit)}</dd></div>}
                 <div className="flex justify-between border-t border-border pt-2"><dt>Short (reconciled dispatches)</dt><dd className={`font-semibold ${data.cash.shortfall > 0 ? "text-warning-soft-foreground" : ""}`}>{data.cash.shortfall > 0 ? formatNaira(data.cash.shortfall) : data.cash.shortfall < 0 ? `Over ${formatNaira(-data.cash.shortfall)}` : "None"}</dd></div>
               </dl>
             </Card>
+            {data.credit && (data.credit.given > 0 || data.credit.collected > 0 || data.credit.outstanding > 0) && (
+              <Card className="p-5">
+                <h2 className="font-display text-lg font-bold">Credit</h2>
+                <dl className="mt-2 space-y-2 tabular-nums">
+                  <div className="flex justify-between"><dt>Given on credit in this period</dt><dd className="font-semibold">{formatNaira(data.credit.given)}</dd></div>
+                  <div className="flex justify-between"><dt>Collected from debtors</dt><dd className="font-semibold">{formatNaira(data.credit.collected)}</dd></div>
+                  <div className="flex justify-between border-t border-border pt-2"><dt>Owed to you now</dt><dd className="font-semibold">{formatNaira(data.credit.outstanding)}</dd></div>
+                </dl>
+                <Link href="/dashboard/debtors" className="mt-2 inline-block text-primary underline-offset-4 hover:underline">See who owes</Link>
+              </Card>
+            )}
           </div>
         </>
       )}

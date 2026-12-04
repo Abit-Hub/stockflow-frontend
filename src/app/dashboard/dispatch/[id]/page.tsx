@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Lock } from "lucide-react";
 import { CorrectionModal } from "@/components/dispatch/CorrectionModal";
 import { History } from "@/components/dispatch/History";
+import { CreditLines, creditTotal, toCredits, type CreditDraft } from "@/components/dispatch/CreditLines";
 import { formatDate, formatDateTime, formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { PackQuantity } from "@/components/products/PackQuantity";
@@ -32,6 +33,8 @@ export default function DispatchPage() {
   const [draft, setDraft] = useState<Record<string, Draft>>({});
   const [cash, setCash] = useState("");
   const [transfer, setTransfer] = useState("");
+  const [creditLines, setCreditLines] = useState<CreditDraft[]>([]);
+  const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<"reconcile" | "cancel" | null>(null);
   const [correcting, setCorrecting] = useState(false);
@@ -70,7 +73,8 @@ export default function DispatchPage() {
   const invalid = rows.some((r) => r.invalid);
   const expected = rows.reduce((s, r) => s + r.amount, 0);
   const collected = num(cash) + num(transfer);
-  const short = expected - collected;
+  const credit = creditTotal(creditLines);
+  const short = expected - collected - credit;
   const ready = cash !== "" && transfer !== "";
 
   const refresh = (next: Dispatch) => {
@@ -99,7 +103,9 @@ export default function DispatchPage() {
     setActionError("");
     try {
       if (kind === "reconcile") {
-        refresh(await dispatchApi.reconcile(id, { cashCollected: num(cash), transferCollected: num(transfer) }));
+        refresh(await dispatchApi.reconcile(id, { cashCollected: num(cash), transferCollected: num(transfer), credits: toCredits(creditLines), overrideLimit: override || undefined }));
+        queryClient.invalidateQueries({ queryKey: ["customers"] });
+        queryClient.invalidateQueries({ queryKey: ["debtors"] });
         toast.success("Reconciled");
       } else {
         refresh(await dispatchApi.cancel(id));
@@ -198,9 +204,20 @@ export default function DispatchPage() {
                   <MoneyInput value={transfer} onChange={(e) => setTransfer(e.target.value)} />
                 </Field>
               </div>
+              <fieldset className="min-w-0 space-y-3">
+                <legend className="font-semibold">Given on credit</legend>
+                <p className="text-sm text-muted-foreground">Goods the rep left with a customer to pay later. They are owed, so they are not counted as missing money.</p>
+                <CreditLines lines={creditLines} onChange={setCreditLines} />
+                {user?.role === "OWNER" && creditLines.length > 0 && (
+                  <label className="flex min-h-11 items-center gap-2 text-sm">
+                    <input type="checkbox" className="size-5" checked={override} onChange={(e) => setOverride(e.target.checked)} />
+                    Allow going over a customer&apos;s credit limit
+                  </label>
+                )}
+              </fieldset>
               {ready && (
                 <Alert tone={short > 0 ? "warning" : "success"} title={short > 0 ? `Short by ${formatNaira(short)}` : short < 0 ? `Over by ${formatNaira(-short)}` : "The money matches"}>
-                  Collected {formatNaira(collected)} against {formatNaira(expected)} expected.
+                  Collected {formatNaira(collected)}{credit > 0 && <>, on credit {formatNaira(credit)}</>} against {formatNaira(expected)} expected.
                 </Alert>
               )}
               <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
@@ -219,6 +236,19 @@ export default function DispatchPage() {
                 <div><dt className="text-sm text-muted-foreground">Cash</dt><dd className="font-semibold">{formatNaira(d.cashCollected)}</dd></div>
                 <div><dt className="text-sm text-muted-foreground">Transfers</dt><dd className="font-semibold">{formatNaira(d.transferCollected)}</dd></div>
               </dl>
+              {d.credits && d.credits.length > 0 && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Given on credit</p>
+                  <ul className="tabular-nums">
+                    {d.credits.map((c) => (
+                      <li key={c.id}>
+                        <Link href={`/dashboard/customers/${c.customerId}`} className="underline-offset-4 hover:underline">{c.customer.name}</Link>{" "}
+                        <strong>{formatNaira(c.amount)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <Alert tone={shortNow > 0 ? "warning" : "success"} title={shortNow > 0 ? `Short by ${formatNaira(shortNow)}` : shortNow < 0 ? `Over by ${formatNaira(-shortNow)}` : "The money matched"} />
               <p className="text-sm text-muted-foreground">
                 Reconciled {d.reconciledAt && formatDateTime(d.reconciledAt)}
@@ -245,7 +275,7 @@ export default function DispatchPage() {
         open={confirm === "reconcile"}
         tone="primary"
         title="Reconcile this dispatch?"
-        message={`This records the sale of ${formatNaira(expected)} and the ${formatNaira(collected)} collected. You will not be able to change the numbers afterwards.`}
+        message={`This records the sale of ${formatNaira(expected)} and the ${formatNaira(collected)} collected${credit > 0 ? `, with ${formatNaira(credit)} on credit` : ""}. You will not be able to change the numbers afterwards.`}
         confirmLabel="Reconcile"
         loading={saving}
         onConfirm={() => run("reconcile")}
