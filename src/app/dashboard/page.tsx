@@ -5,6 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ShoppingCart, TrendingDown, TrendingUp } from "lucide-react";
 import { dashboardApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
+import { useBusiness } from "@/hooks/useBusiness";
+import { TodayHome } from "@/components/today/TodayHome";
 import { formatNaira, label, pluralize, PAYMENT_LABELS } from "@/lib/format";
 import { getApiError, cn } from "@/lib/utils";
 import { Alert, Badge, buttonStyles, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui";
@@ -13,6 +15,12 @@ import { Package } from "lucide-react";
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export default function DashboardPage() {
+  const { isDistribution, isLoading: loadingBusiness } = useBusiness();
+  if (loadingBusiness) return <Skeleton className="h-64 rounded-lg" />;
+  return isDistribution ? <TodayHome /> : <ShopDashboard />;
+}
+
+function ShopDashboard() {
   const { user } = useAuth();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["dashboard-stats"],

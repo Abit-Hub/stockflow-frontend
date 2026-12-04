@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { navFor } from "@/components/shell/nav";
+
+const hrefs = (role: "OWNER" | "MANAGER" | "TECHNICIAN", dist: boolean) => navFor(role, dist).map((i) => i.href);
+const tabs = (role: "OWNER" | "MANAGER" | "TECHNICIAN", dist: boolean) => navFor(role, dist).filter((i) => i.tab).map((i) => i.label);
+
+describe("menu by business type", () => {
+  it("a distribution business never links to the point of sale", () => {
+    for (const role of ["OWNER", "MANAGER", "TECHNICIAN"] as const) expect(hrefs(role, true)).not.toContain("/dashboard/pos");
+  });
+  it("a shop still sells at the till", () => {
+    expect(hrefs("OWNER", false)).toContain("/dashboard/pos");
+    expect(tabs("OWNER", false)).toEqual(["Dashboard", "Point of sale", "Products", "Sales"]);
+  });
+  it("distribution phone tabs are Today, Dispatch, Stock, Production", () => {
+    expect(tabs("OWNER", true)).toEqual(["Today", "Dispatch", "Stock", "Production"]);
+  });
+  it("renames only for distribution", () => {
+    expect(navFor("OWNER", true).find((i) => i.href === "/dashboard/products")?.label).toBe("Stock");
+    expect(navFor("OWNER", false).find((i) => i.href === "/dashboard/products")?.label).toBe("Products");
+    expect(navFor("OWNER", true).find((i) => i.href === "/dashboard/sales")?.label).toBe("Sales log");
+  });
+  it("a cashier still sees the stock list and sync", () => {
+    expect(hrefs("TECHNICIAN", true)).toEqual(expect.arrayContaining(["/dashboard/products", "/dashboard/sync"]));
+  });
+});
