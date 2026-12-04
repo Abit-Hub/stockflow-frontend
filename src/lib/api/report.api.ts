@@ -2,8 +2,8 @@ import { apiClient } from "./client";
 import type { GroupBy, Report } from "@/types";
 
 export const reportApi = {
-  summary: async (from: string, to: string, groupBy: GroupBy): Promise<Report> => {
-    const { data } = await apiClient.get<{ data: Report }>("/reports/summary", { params: { from, to, groupBy } });
+  summary: async (from: string, to: string, groupBy: GroupBy, locationId?: string): Promise<Report> => {
+    const { data } = await apiClient.get<{ data: Report }>("/reports/summary", { params: { from, to, groupBy, locationId: locationId || undefined } });
     return data.data;
   },
   /** Downloads through the API client so the sign-in token is sent. */

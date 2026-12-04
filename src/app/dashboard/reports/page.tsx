@@ -7,7 +7,7 @@ import { format } from "date-fns";
 import { ChevronLeft, ChevronRight, Download, TrendingDown, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
-import { reportApi } from "@/lib/api";
+import { locationsApi, reportApi } from "@/lib/api";
 import { categoryLabel } from "@/lib/api/expense.api";
 import { formatNaira, formatStock } from "@/lib/format";
 import { compareRange, groupForMode, labelFor, pctChange, rangeFor, step, type CompareMode, type PeriodMode, type Range } from "@/lib/period";
@@ -47,14 +47,16 @@ export default function ReportsPage() {
   const [anchor, setAnchor] = useState(today);
   const [custom, setCustom] = useState<Range>({ from: today(), to: today() });
   const [how, setHow] = useState<CompareMode>("none");
+  const [locationId, setLocationId] = useState("");
+  const locations = useQuery({ queryKey: ["locations"], queryFn: locationsApi.getAll, enabled: isDistribution && user?.role === "OWNER" });
   const [customCompare, setCustomCompare] = useState<Range>({ from: today(), to: today() });
 
   const range = rangeFor(mode, anchor, custom);
   const groupBy = groupForMode(mode, range);
   const other = compareRange(mode, range, how, customCompare);
 
-  const current = useQuery({ queryKey: ["report", range, groupBy], queryFn: () => reportApi.summary(range.from, range.to, groupBy), enabled: isDistribution && range.from <= range.to });
-  const before = useQuery({ queryKey: ["report", other, groupBy], queryFn: () => reportApi.summary(other!.from, other!.to, groupBy), enabled: isDistribution && !!other && other.from <= other.to });
+  const current = useQuery({ queryKey: ["report", range, groupBy, locationId], queryFn: () => reportApi.summary(range.from, range.to, groupBy, locationId), enabled: isDistribution && range.from <= range.to });
+  const before = useQuery({ queryKey: ["report", other, groupBy, locationId], queryFn: () => reportApi.summary(other!.from, other!.to, groupBy, locationId), enabled: isDistribution && !!other && other.from <= other.to });
 
   if (loadingBusiness) return <Skeleton className="h-64 rounded-lg" />;
   if (!isDistribution) {
@@ -66,7 +68,7 @@ export default function ReportsPage() {
 
   const download = async () => {
     try {
-      await reportApi.downloadCsv("summary.csv", { from: range.from, to: range.to, groupBy }, `report-${range.from}-to-${range.to}.csv`);
+      await reportApi.downloadCsv("summary.csv", { from: range.from, to: range.to, groupBy, ...(locationId ? { locationId } : {}) }, `report-${range.from}-to-${range.to}.csv`);
     } catch (err) {
       toast.error(getApiError(err));
     }
@@ -94,6 +96,14 @@ export default function ReportsPage() {
             <IconButton aria-label="Next period" variant="secondary" onClick={() => setAnchor(step(mode, anchor, 1))}><ChevronRight /></IconButton>
           </div>
         )}
+        {(locations.data?.filter((l) => l.isActive).length ?? 0) > 1 && (
+          <Field label="Location">
+            <Select value={locationId} onChange={(e) => setLocationId(e.target.value)}>
+              <option value="">All locations</option>
+              {locations.data?.filter((l) => l.isActive).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </Select>
+          </Field>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Compare with">
             <Select value={how} onChange={(e) => setHow(e.target.value as CompareMode)}>
@@ -112,6 +122,10 @@ export default function ReportsPage() {
         </div>
         {other && <p className="text-sm text-muted-foreground">Comparing {labelFor("custom", range)} with {labelFor("custom", other)}.</p>}
       </div>
+
+      {data?.scope?.locationId && (
+        <Alert tone="info" title="One location">Sales and stock here are for this location only. Expenses, credit and profit are for the whole business, so profit is not shown.</Alert>
+      )}
 
       {current.error && <Alert tone="danger" title="Could not load this report" onRetry={() => current.refetch()}>{getApiError(current.error)}</Alert>}
       {current.isLoading && <Skeleton className="h-96 rounded-lg" />}

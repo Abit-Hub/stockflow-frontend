@@ -78,11 +78,12 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 /** The ways money can actually be received (credit is the absence of money). */
 export const RECEIPT_METHODS = ["CASH", "TRANSFER", "POS"] as const;
 
-export type StockLogType = "IN" | "OUT" | "ADJUSTMENT";
+export type StockLogType = "IN" | "OUT" | "ADJUSTMENT" | "TRANSFER";
 export const STOCK_TYPE_LABELS: Record<StockLogType, string> = {
   IN: "Stock in",
   OUT: "Stock out",
   ADJUSTMENT: "Stock count",
+  TRANSFER: "Transfer",
 };
 
 /** Label for a value that might be an unknown enum: falls back to the raw text. */

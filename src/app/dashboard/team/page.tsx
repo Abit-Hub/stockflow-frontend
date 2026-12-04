@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { usersApi, type TeamUser } from "@/lib/api/users.api";
+import { locationsApi } from "@/lib/api";
+import { useBusiness } from "@/hooks/useBusiness";
+import type { Location } from "@/types";
 import { formatDateTime, label, ROLE_HINTS, ROLE_LABELS } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import type { User } from "@/types";
@@ -38,6 +41,20 @@ export default function TeamPage() {
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
+  const { isDistribution } = useBusiness();
+  const [locations, setLocations] = useState<Location[]>([]);
+  useEffect(() => {
+    if (isDistribution) locationsApi.getAll().then((l) => setLocations(l.filter((x) => x.isActive))).catch(() => undefined);
+  }, [isDistribution]);
+  const setLocation = async (u: TeamUser, locationId: string) => {
+    try {
+      await usersApi.update(u.id, { locationId: locationId || null });
+      toast.success(locationId ? `${u.name} now works at ${locations.find((l) => l.id === locationId)?.name}` : `${u.name} can work at any location`);
+      await load();
+    } catch (err) {
+      toast.error(getApiError(err));
+    }
+  };
 
   const load = useCallback(async () => {
     setError("");
@@ -139,6 +156,14 @@ export default function TeamPage() {
                         ))}
                       </Select>
                     </Field>
+                    {isDistribution && u.role !== "OWNER" && (
+                      <Field label={`Location for ${u.name}`} hideLabel>
+                        <Select value={u.locationId ?? ""} onChange={(e) => setLocation(u, e.target.value)} className="w-40">
+                          <option value="">All locations</option>
+                          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                        </Select>
+                      </Field>
+                    )}
                     {!self && (
                       <Button variant={u.isActive ? "secondary" : "soft"} onClick={() => askActive(u)}>
                         {u.isActive ? "Turn off" : "Turn on"}

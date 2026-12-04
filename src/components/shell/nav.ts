@@ -10,6 +10,7 @@ import {
   PackageOpen,
   Settings,
   ShoppingCart,
+  ArrowLeftRight,
   Truck,
   Users,
   type LucideIcon,
@@ -36,6 +37,7 @@ const MANAGEMENT: Role[] = ["OWNER", "MANAGER"];
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: MANAGEMENT, tab: true },
   { href: "/dashboard/dispatch", label: "Dispatch", icon: Truck, roles: MANAGEMENT, tab: true, distribution: true },
+  { href: "/dashboard/transfers", label: "Transfers", icon: ArrowLeftRight, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/reports", label: "Reports", icon: LineChart, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/debtors", label: "Debtors", icon: Wallet, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/customers", label: "Customers", icon: Users, roles: MANAGEMENT, distribution: true },
