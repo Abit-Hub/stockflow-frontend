@@ -142,6 +142,7 @@ export default function DispatchPage() {
         actions={<DispatchStatusBadge status={d.status} />}
       />
 
+      {d.stockUntracked && <Alert tone="info">Recorded for a past day. This load-out never changed the warehouse count.</Alert>}
       {actionError && <Alert tone="danger">{actionError}</Alert>}
       {d.dayClosed && (
         <Alert tone="info" title="This day is closed">

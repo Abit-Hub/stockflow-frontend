@@ -208,6 +208,8 @@ export interface DispatchLine {
 export interface Dispatch {
   id: string;
   number: string;
+  /** A past day entered after the fact: it never moved warehouse stock */
+  stockUntracked?: boolean;
   date: string;
   status: DispatchStatus;
   repName: string;

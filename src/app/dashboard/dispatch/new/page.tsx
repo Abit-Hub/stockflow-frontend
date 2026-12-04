@@ -24,6 +24,8 @@ export default function NewLoadOutPage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const today = format(new Date(), "yyyy-MM-dd");
   const [date, setDate] = useState(today);
+  // For a past day the warehouse count usually was not tracked, so by default it is left alone
+  const [leaveStock, setLeaveStock] = useState(true);
   const [rep, setRep] = useState("");
   const [vehicle, setVehicle] = useState("");
   const [area, setArea] = useState("");
@@ -43,7 +45,9 @@ export default function NewLoadOutPage() {
   const byId = new Map(products.map((p) => [p.id, p]));
   const available = products.filter((p) => !rows.some((r) => r.productId === p.id));
   const valid = rep.trim().length >= 2 && rows.length > 0 && rows.every((r) => Number(r.packs) > 0);
-  const tooMany = rows.find((r) => Number(r.packs) > (byId.get(r.productId)?.quantity ?? 0));
+  const past = date < today;
+  const untracked = past && leaveStock;
+  const tooMany = untracked ? undefined : rows.find((r) => Number(r.packs) > (byId.get(r.productId)?.quantity ?? 0));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +58,7 @@ export default function NewLoadOutPage() {
       const d = await dispatchApi.create({
         clientId,
         date,
+        stockUntracked: untracked || undefined,
         repName: rep.trim(),
         vehicle: vehicle.trim() || undefined,
         area: area.trim() || undefined,
@@ -78,7 +83,7 @@ export default function NewLoadOutPage() {
       <Link href="/dashboard/dispatch" className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Dispatch
       </Link>
-      <PageHeader title="New load-out" description={date === today ? "Stock leaves the warehouse as soon as you save." : `Recording ${date}. Stock leaves the warehouse now, so restock first if it was already counted out.`} />
+      <PageHeader title="New load-out" description={!past ? "Stock leaves the warehouse as soon as you save." : untracked ? `Recording ${date}. The warehouse count is not changed.` : `Recording ${date}. Stock leaves the warehouse now.`} />
 
       <form onSubmit={submit} className="space-y-5">
         {error && <Alert tone="danger">{error}</Alert>}
@@ -88,6 +93,15 @@ export default function NewLoadOutPage() {
             <Field label="Date" hint="Change it to record a past day">
               <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} required />
             </Field>
+            {past && (
+              <label className="flex min-h-11 items-start gap-3 rounded-md bg-surface-2 p-3 sm:col-span-2">
+                <input type="checkbox" className="mt-1 size-5" checked={leaveStock} onChange={(e) => setLeaveStock(e.target.checked)} />
+                <span>
+                  <span className="block font-semibold">Do not change the warehouse count</span>
+                  <span className="block text-sm text-muted-foreground">Use this when stock for that day was never counted. The sales still count on that day. Untick it only if the warehouse count already includes that day.</span>
+                </span>
+              </label>
+            )}
             <Field label="Rep or driver" required>
               <Input value={rep} onChange={(e) => setRep(e.target.value)} placeholder="Emeka" required minLength={2} maxLength={60} data-autofocus />
             </Field>
@@ -115,13 +129,13 @@ export default function NewLoadOutPage() {
           {rows.map((r) => {
             const p = byId.get(r.productId);
             if (!p) return null;
-            const over = Number(r.packs) > p.quantity;
+            const over = !untracked && Number(r.packs) > p.quantity;
             return (
               <div key={r.productId} className="rounded-md border border-border p-3">
                 <div className="mb-2 flex items-start justify-between gap-2">
                   <div>
                     <p className="font-semibold">{p.name}</p>
-                    <p className="text-sm text-muted-foreground">In warehouse: {formatStock(p.quantity, p.packsPerCarton)}</p>
+                    {!untracked && <p className="text-sm text-muted-foreground">In warehouse: {formatStock(p.quantity, p.packsPerCarton)}</p>}
                   </div>
                   <IconButton aria-label={`Remove ${p.name}`} onClick={() => setRows((rs) => rs.filter((x) => x.productId !== r.productId))}>
                     <X />

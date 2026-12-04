@@ -4,6 +4,7 @@ import type { DaySheet, Dispatch } from "@/types";
 
 export interface NewDispatch {
   date?: string;
+  stockUntracked?: boolean;
   fromLocationId?: string;
   repName: string;
   vehicle?: string;
