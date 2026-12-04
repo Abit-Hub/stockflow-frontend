@@ -13,6 +13,7 @@ export const settingsApi = {
     phone: string;
     email: string;
     receiptFooter: string;
+    paymentDetails?: string;
   }): Promise<BusinessSettings> => {
     const { data } = await apiClient.put<{ data: { settings: BusinessSettings } }>("/settings", settings);
     return data.data.settings;

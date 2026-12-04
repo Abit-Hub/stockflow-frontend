@@ -15,6 +15,7 @@ const TONE = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" } as 
 
 function changeText(r: EditRequest, names: Record<string, string>) {
   const out: string[] = [];
+  if (r.kind === "PAYMENT_VOID") return [`Void the ${r.baseSnapshot.repName.toLowerCase()} payment from ${r.baseSnapshot.number} (₦${Number(r.baseSnapshot.amount).toLocaleString()}). The debt comes back.`];
   if (r.kind === "EXPENSE_CHANGE") {
     if (r.payload.void) return [`Void the expense “${r.baseSnapshot.number}” (₦${Number(r.baseSnapshot.amount).toLocaleString()})`];
     if (r.payload.item !== undefined) out.push(`Item: ${r.baseSnapshot.number} → ${r.payload.item}`);
@@ -28,6 +29,8 @@ function changeText(r: EditRequest, names: Record<string, string>) {
     if (l.loadedPacks !== undefined) out.push(`${n}: loaded ${l.loadedPacks} packs`);
     if (l.returnedPacks !== undefined) out.push(`${n}: returned ${l.returnedPacks} packs`);
   }
+  for (const cr of r.payload.credits ?? []) out.push(`On credit: ₦${cr.amount.toLocaleString()}`);
+  if ((r.payload.credits ?? []).length === 0 && r.payload.credits !== undefined) out.push("No credit on this dispatch");
   if (r.payload.cashCollected !== undefined) out.push(`Cash collected: ₦${r.payload.cashCollected.toLocaleString()}`);
   if (r.payload.transferCollected !== undefined) out.push(`Transfers received: ₦${r.payload.transferCollected.toLocaleString()}`);
   return out;
@@ -82,7 +85,9 @@ export default function ApprovalsPage() {
             <Card className="space-y-3 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  {r.kind === "EXPENSE_CHANGE" ? (
+                  {r.kind === "PAYMENT_VOID" ? (
+                    <Link href={`/dashboard/customers`} className="font-semibold underline-offset-4 hover:underline">Payment · {r.baseSnapshot.number}</Link>
+                  ) : r.kind === "EXPENSE_CHANGE" ? (
                     <p className="font-semibold">Expense · {r.baseSnapshot.number}</p>
                   ) : (
                     <Link href={`/dashboard/dispatch/${r.entityId}`} className="font-semibold underline-offset-4 hover:underline">

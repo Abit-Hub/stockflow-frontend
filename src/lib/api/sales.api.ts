@@ -10,7 +10,12 @@ interface CreateSaleData {
   items: SaleItem[];
   discount?: number;
   discountType?: 'AMOUNT' | 'PERCENTAGE';
-  paymentMethod: 'CASH' | 'TRANSFER' | 'POS';
+  paymentMethod: 'CASH' | 'TRANSFER' | 'POS' | 'CREDIT';
+  /** Paid now; less than the total leaves the rest owing on the customer's account */
+  amountPaid?: number;
+  customerId?: string;
+  /** Owner only */
+  overrideLimit?: boolean;
   /** Cash sales only: cash the customer handed over */
   amountTendered?: number;
   customerName?: string;

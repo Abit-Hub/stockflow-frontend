@@ -149,6 +149,7 @@ export default function DispatchDayPage() {
                       <span>Returned <strong>{d.totals.returnedPacks}</strong></span>
                       <span>Sold <strong>{d.totals.soldPacks}</strong></span>
                       <span className="font-semibold">{formatNaira(d.totals.expected)}</span>
+                      {!!d.totals.credit && <span>On credit <strong>{formatNaira(d.totals.credit)}</strong></span>}
                       {d.totals.shortfall !== null && Number(d.totals.shortfall) !== 0 && (
                         <span className={Number(d.totals.shortfall) > 0 ? "font-semibold text-warning-soft-foreground" : "text-success-soft-foreground"}>
                           {Number(d.totals.shortfall) > 0 ? `Short ${formatNaira(d.totals.shortfall)}` : `Over ${formatNaira(-Number(d.totals.shortfall))}`}

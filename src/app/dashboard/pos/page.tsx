@@ -20,6 +20,8 @@ import {
 } from "@/components/ui";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import PrintReceiptModal from "@/components/PrintReceiptModal";
+import { useAuth } from "@/hooks/useAuth";
+import { useBusiness } from "@/hooks/useBusiness";
 import { useCart } from "@/components/pos/cart";
 import { CartLines } from "@/components/pos/CartLines";
 import { ChargeBar } from "@/components/pos/ChargeBar";
@@ -33,6 +35,9 @@ const FLASH_MS = 350;
 export default function POSPage() {
   const toast = useToast();
   const cart = useCart();
+  const { user } = useAuth();
+  const { isDistribution } = useBusiness();
+  const canCredit = isDistribution && (user?.role === "OWNER" || user?.role === "MANAGER");
 
   // Catalog (searched on the server, loaded in pages)
   const [products, setProducts] = useState<Product[]>([]);
@@ -216,6 +221,8 @@ export default function POSPage() {
         discount: p.discount,
         discountType: p.discountType,
         paymentMethod: p.paymentMethod,
+        amountPaid: p.amountPaid,
+        customerId: p.customerId,
         amountTendered: p.amountTendered,
         customerName: p.customerName,
         customerPhone: p.customerPhone,
@@ -397,6 +404,7 @@ export default function POSPage() {
         itemCount={cart.itemCount}
         submitting={submitting}
         onConfirm={checkout}
+        canCredit={canCredit}
       />
 
       <SaleDoneModal

@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Button, Field, Input, Modal, MoneyInput, SegmentedControl, Select } from "@/components/ui";
-import { formatNaira, PAYMENT_LABELS, type PaymentMethod } from "@/lib/format";
+import { formatNaira, PAYMENT_LABELS, RECEIPT_METHODS, type PaymentMethod } from "@/lib/format";
+import { CustomerPicker } from "@/components/customers/CustomerPicker";
 import { cashSuggestions, computeDiscount, round2, type DiscountType } from "./cart";
 
 export interface PaymentResult {
@@ -12,6 +13,9 @@ export interface PaymentResult {
   amountTendered?: number;
   customerName?: string;
   customerPhone?: string;
+  /** Paid now, when less than the total; the rest goes on the customer's account */
+  amountPaid?: number;
+  customerId?: string;
 }
 
 interface Props {
@@ -21,9 +25,11 @@ interface Props {
   itemCount: number;
   submitting: boolean;
   onConfirm: (result: PaymentResult) => void;
+  /** Distribution, manager or owner: may leave part or all of the sale owing */
+  canCredit?: boolean;
 }
 
-const METHODS = (Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((value) => ({
+const METHODS = RECEIPT_METHODS.map((value) => ({
   value,
   label: PAYMENT_LABELS[value],
 }));
@@ -47,7 +53,7 @@ export function PaymentModal(props: Props) {
   );
 }
 
-function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm }: Props) {
+function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm, canCredit }: Props) {
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [cash, setCash] = useState("");
   const [showDiscount, setShowDiscount] = useState(false);
@@ -56,25 +62,37 @@ function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm 
   const [showCustomer, setShowCustomer] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [onAccount, setOnAccount] = useState(false);
+  const [paidRaw, setPaidRaw] = useState("");
+  const [customerId, setCustomerId] = useState("");
 
   const discount = computeDiscount(subtotal, discountType, discountRaw);
   const total = round2(subtotal - discount.amount);
 
+  // Part or none paid now: the rest is owed on the customer's account
+  const paidNum = paidRaw.trim() === "" ? 0 : Number(paidRaw.replace(/,/g, ""));
+  const paidNow = onAccount ? paidNum : total;
+  const owed = round2(total - paidNow);
+  const paidValid = !onAccount || (Number.isFinite(paidNum) && paidNum >= 0 && paidNum < total);
+  const takesMoney = paidNow > 0;
+
   const tendered = cash.trim() === "" ? null : Number(cash.replace(/,/g, ""));
   const tenderedValid = tendered === null || (Number.isFinite(tendered) && tendered >= 0);
-  const change = method === "CASH" && tendered !== null && tenderedValid ? round2(tendered - total) : null;
+  const change = method === "CASH" && takesMoney && tendered !== null && tenderedValid ? round2(tendered - paidNow) : null;
   const short = change !== null && change < 0;
 
-  const suggestions = useMemo(() => cashSuggestions(total), [total]);
-  const canCharge = total > 0 && !discount.error && tenderedValid && !short;
+  const suggestions = useMemo(() => cashSuggestions(paidNow > 0 ? paidNow : total), [paidNow, total]);
+  const canCharge = total > 0 && !discount.error && tenderedValid && !short && paidValid && (!onAccount || !!customerId);
 
   const submit = () => {
     if (!canCharge) return;
     onConfirm({
-      paymentMethod: method,
+      paymentMethod: onAccount && !takesMoney ? "CREDIT" : method,
+      amountPaid: onAccount ? paidNum : undefined,
+      customerId: onAccount ? customerId : undefined,
       discount: discount.value,
       discountType,
-      amountTendered: method === "CASH" && tendered !== null ? tendered : undefined,
+      amountTendered: method === "CASH" && takesMoney && tendered !== null ? tendered : undefined,
       customerName: customerName.trim() || undefined,
       customerPhone: customerPhone.trim() || undefined,
     });
@@ -96,15 +114,37 @@ function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm 
         <p className="font-display text-4xl font-extrabold tabular-nums tracking-tight">{formatNaira(total)}</p>
       </div>
 
-      <SegmentedControl label="Payment method" value={method} onChange={setMethod} options={METHODS} />
+      {canCredit && !onAccount && (
+        <Button type="button" variant="link" className="-ml-4" onClick={() => setOnAccount(true)}>
+          Customer is paying only part, or nothing, now
+        </Button>
+      )}
+      {onAccount && (
+        <div className="space-y-3 rounded-lg border border-border p-3">
+          <Field label="Paid now" hint="Leave empty if nothing is paid now." error={!paidValid ? `Must be less than ${formatNaira(total)}` : undefined}>
+            <MoneyInput value={paidRaw} onChange={(e) => setPaidRaw(e.target.value)} placeholder="0" />
+          </Field>
+          <CustomerPicker value={customerId} onChange={(id) => setCustomerId(id)} label="Customer who owes the rest" required />
+          {paidValid && (
+            <p role="status" className="font-display text-xl font-extrabold tabular-nums text-warning-soft-foreground">
+              {formatNaira(owed)} will be owed
+            </p>
+          )}
+          <Button type="button" variant="link" className="-ml-4" onClick={() => { setOnAccount(false); setPaidRaw(""); setCustomerId(""); }}>
+            Customer pays in full instead
+          </Button>
+        </div>
+      )}
 
-      {method === "CASH" && (
+      {takesMoney && <SegmentedControl label="Payment method" value={method} onChange={setMethod} options={METHODS} />}
+
+      {method === "CASH" && takesMoney && (
         <div className="space-y-3">
           <Field label="Cash received" error={!tenderedValid ? "Enter the amount in naira, like 5000" : undefined}>
             <MoneyInput
               value={cash}
               onChange={(e) => setCash(e.target.value)}
-              placeholder={String(total)}
+              placeholder={String(paidNow)}
               data-autofocus
             />
           </Field>
@@ -156,7 +196,7 @@ function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm 
         </div>
       )}
 
-      {!showCustomer ? (
+      {onAccount ? null : !showCustomer ? (
         <div>
           <Button variant="link" className="-ml-4" onClick={() => setShowCustomer(true)}>
             Add customer details
@@ -184,7 +224,7 @@ function PaymentForm({ onOpenChange, subtotal, itemCount, submitting, onConfirm 
           Back to cart
         </Button>
         <Button type="submit" size="lg" loading={submitting} disabled={!canCharge}>
-          Charge {formatNaira(total)}
+          {onAccount ? (takesMoney ? `Take ${formatNaira(paidNow)}, ${formatNaira(owed)} owed` : `Put ${formatNaira(total)} on account`) : `Charge ${formatNaira(total)}`}
         </Button>
       </div>
     </form>

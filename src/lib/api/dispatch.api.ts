@@ -18,10 +18,17 @@ export interface LineChange {
   returnedPacks?: number;
 }
 
+export interface CreditLine {
+  customerId: string;
+  amount: number;
+}
+
 export interface Correction {
   lines?: LineChange[];
   cashCollected?: number;
   transferCollected?: number;
+  credits?: CreditLine[];
+  overrideLimit?: boolean;
   reason: string;
 }
 
@@ -36,7 +43,7 @@ export const dispatchApi = {
   create: async (input: NewDispatch): Promise<Dispatch> => one(await apiClient.post("/dispatches", input)),
   updateLines: async (id: string, lines: LineChange[]): Promise<Dispatch> =>
     one(await apiClient.put(`/dispatches/${id}/lines`, { lines })),
-  reconcile: async (id: string, body: { cashCollected: number; transferCollected: number; notes?: string }): Promise<Dispatch> =>
+  reconcile: async (id: string, body: { cashCollected: number; transferCollected: number; credits?: CreditLine[]; overrideLimit?: boolean; notes?: string }): Promise<Dispatch> =>
     one(await apiClient.post(`/dispatches/${id}/reconcile`, body)),
   close: async (date: string, note?: string): Promise<void> => {
     await apiClient.post(`/dispatches/day/${date}/close`, { note });

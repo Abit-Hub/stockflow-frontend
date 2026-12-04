@@ -180,6 +180,7 @@ export interface BusinessSettings {
   phone: string | null;
   email: string | null;
   receiptFooter: string;
+  paymentDetails?: string | null;
 }
 
 
@@ -213,6 +214,8 @@ export interface Dispatch {
   cashCollected: string | null;
   transferCollected: string | null;
   sale: { id: string; invoiceNumber: string } | null;
+  /** Goods given on credit at reconcile */
+  credits?: { id: string; customerId: string; amount: string; customer: { id: string; name: string } }[];
   lines: DispatchLine[];
   lineCount?: number;
   /** Only on a single dispatch: its day is closed, so it is read-only */
@@ -222,6 +225,8 @@ export interface Dispatch {
     returnedPacks: number;
     soldPacks: number;
     expected: string;
+    /** Given on credit (owed, not missing) */
+    credit?: number;
     /** Positive = short, negative = over. Only once reconciled. */
     shortfall: string | null;
   };
@@ -239,7 +244,7 @@ export interface DaySheet {
     soldPacks: number;
     amount: number;
   }[];
-  totals: { expected: number; cashCollected: number; transferCollected: number; openDispatches: number };
+  totals: { expected: number; cashCollected: number; transferCollected: number; creditGiven?: number; openDispatches: number };
   closed: { closedAt: string; closedBy: { id: string; name: string }; note: string | null } | null;
   expenses: { total: number; items: Expense[] };
   /** Sold value minus expenses */
@@ -262,12 +267,13 @@ export interface Expense {
 
 export interface EditRequest {
   id: string;
-  kind: 'DISPATCH_CORRECTION' | 'EXPENSE_CHANGE';
+  kind: 'DISPATCH_CORRECTION' | 'EXPENSE_CHANGE' | 'PAYMENT_VOID';
   entityId: string;
   payload: {
     lines?: { productId: string; loadedPacks?: number; returnedPacks?: number }[];
     cashCollected?: number;
     transferCollected?: number;
+    credits?: { customerId: string; amount: number }[];
     category?: ExpenseCategory;
     item?: string;
     amount?: number;
@@ -345,6 +351,58 @@ export interface Report {
   series: { bucket: string; sales: number; expenses: number; net: number; transactions: number }[];
   sizes: ReportSize[];
   expensesByCategory: { category: string; amount: number }[];
-  cash: { cash: number; transfer: number; collected: number; expected: number; shortfall: number };
+  cash: { cash: number; transfer: number; collected: number; expected: number; onCredit?: number; shortfall: number };
+  credit?: { given: number; collected: number; outstanding: number };
   days: { withActivity: number; closed: number };
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string | null;
+  area: string | null;
+  creditLimit: number | null;
+  notes: string | null;
+  isActive: boolean;
+  lastRemindedAt: string | null;
+  balance: number;
+  daysOwing: number;
+}
+
+export interface Debtor {
+  customerId: string;
+  name: string;
+  phone: string | null;
+  area: string | null;
+  creditLimit: number | null;
+  balance: number;
+  since: string;
+  daysOwing: number;
+  bucket: '0-30' | '31-60' | '60+';
+  lastRemindedAt: string | null;
+  message: string;
+  /** null when the phone number is missing or not valid */
+  whatsappUrl: string | null;
+}
+
+export interface Debtors {
+  today: string;
+  total: number;
+  aging: Record<'0-30' | '31-60' | '60+', number>;
+  debtors: Debtor[];
+}
+
+export type StatementEntry =
+  | { type: 'CREDIT'; id: string; date: string; amount: number; isVoid: boolean; note: string | null; balanceAfter: number; invoiceNumber: string | null; dispatchNumber: string | null; saleTotal: number | null; paidAtTill: number | null }
+  | { type: 'PAYMENT'; id: string; date: string; amount: number; isVoid: boolean; note: string | null; balanceAfter: number; method: 'CASH' | 'TRANSFER' | 'POS'; voidReason: string | null; by: string };
+
+export interface Statement {
+  customer: Omit<Customer, 'balance' | 'daysOwing'>;
+  balance: number;
+  since: string | null;
+  daysOwing: number;
+  aging: Record<'0-30' | '31-60' | '60+', number>;
+  entries: StatementEntry[];
+  message: string | null;
+  whatsappUrl: string | null;
 }

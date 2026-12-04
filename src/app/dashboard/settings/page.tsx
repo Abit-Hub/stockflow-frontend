@@ -15,6 +15,7 @@ interface FormState {
   phone: string;
   email: string;
   receiptFooter: string;
+  paymentDetails: string;
 }
 
 import Receipt from "@/components/Receipt";
@@ -67,6 +68,7 @@ export default function SettingsPage() {
         phone: data.phone ?? "",
         email: data.email ?? "",
         receiptFooter: data.receiptFooter,
+        paymentDetails: data.paymentDetails ?? "",
       });
     }
   }, [data, form]);
@@ -123,6 +125,9 @@ export default function SettingsPage() {
             </div>
             <Field label="Receipt footer" hint={`One line per row. The first line is bold. ${form.receiptFooter.length}/300`}>
               <Textarea rows={4} maxLength={300} value={form.receiptFooter} onChange={set("receiptFooter")} />
+            </Field>
+            <Field label="Payment details for reminders" hint="Added to the WhatsApp message you send to customers who owe. For example: Pay to GTBank 0123456789, Asepsis Ltd.">
+              <Input maxLength={200} value={form.paymentDetails} onChange={set("paymentDetails")} />
             </Field>
             <Button type="submit" loading={saving}>
               Save settings
