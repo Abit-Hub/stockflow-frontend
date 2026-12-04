@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Lock } from "lucide-react";
 import { CorrectionModal } from "@/components/dispatch/CorrectionModal";
 import { History } from "@/components/dispatch/History";
+import { PaidExpenses, paidTotal, toPaid, type PaidDraft } from "@/components/dispatch/PaidExpenses";
 import { CreditLines, creditTotal, toCredits, type CreditDraft } from "@/components/dispatch/CreditLines";
 import { formatDate, formatDateTime, formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
@@ -34,6 +35,7 @@ export default function DispatchPage() {
   const [cash, setCash] = useState("");
   const [transfer, setTransfer] = useState("");
   const [creditLines, setCreditLines] = useState<CreditDraft[]>([]);
+  const [paidLines, setPaidLines] = useState<PaidDraft[]>([]);
   const [override, setOverride] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<"reconcile" | "cancel" | null>(null);
@@ -74,8 +76,9 @@ export default function DispatchPage() {
   const expected = rows.reduce((s, r) => s + r.amount, 0);
   const collected = num(cash) + num(transfer);
   const credit = creditTotal(creditLines);
+  const paid = paidTotal(paidLines);
   const short = expected - collected - credit;
-  const ready = cash !== "" && transfer !== "";
+  const ready = cash !== "" && transfer !== "" && paid <= num(cash);
 
   const refresh = (next: Dispatch) => {
     queryClient.setQueryData(["dispatch", id], next);
@@ -107,7 +110,7 @@ export default function DispatchPage() {
     setActionError("");
     try {
       if (kind === "reconcile") {
-        const r = await dispatchApi.reconcile(id, { cashCollected: num(cash), transferCollected: num(transfer), credits: toCredits(creditLines), overrideLimit: override || undefined }, `Reconcile ${d.number}`);
+        const r = await dispatchApi.reconcile(id, { cashCollected: num(cash), transferCollected: num(transfer), credits: toCredits(creditLines), expenses: toPaid(paidLines), overrideLimit: override || undefined }, `Reconcile ${d.number}`);
         if (r.queued) toast.success("No signal: saved on this phone and will be sent when you are online");
         else {
           refresh(r.dispatch);
@@ -224,9 +227,15 @@ export default function DispatchPage() {
                   </label>
                 )}
               </fieldset>
+              <fieldset className="min-w-0 space-y-3">
+                <legend className="font-semibold">Paid out of the cash</legend>
+                <p className="text-sm text-muted-foreground">Fuel, loaders and other costs the rep paid from the money collected. Enter the cash collected before these. They are saved as today&apos;s expenses and are not counted as missing money.</p>
+                <PaidExpenses lines={paidLines} onChange={setPaidLines} />
+                {paid > num(cash) && <p className="text-sm text-danger-soft-foreground" role="alert">These come to more than the cash collected.</p>}
+              </fieldset>
               {ready && (
                 <Alert tone={short > 0 ? "warning" : "success"} title={short > 0 ? `Short by ${formatNaira(short)}` : short < 0 ? `Over by ${formatNaira(-short)}` : "The money matches"}>
-                  Collected {formatNaira(collected)}{credit > 0 && <>, on credit {formatNaira(credit)}</>} against {formatNaira(expected)} expected.
+                  Collected {formatNaira(collected)}{credit > 0 && <>, on credit {formatNaira(credit)}</>} against {formatNaira(expected)} expected.{paid > 0 && <> Cash to hand in after expenses: <strong>{formatNaira(num(cash) - paid)}</strong>.</>}
                 </Alert>
               )}
               <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
@@ -244,6 +253,8 @@ export default function DispatchPage() {
               <dl className="grid grid-cols-2 gap-3 tabular-nums">
                 <div><dt className="text-sm text-muted-foreground">Cash</dt><dd className="font-semibold">{formatNaira(d.cashCollected)}</dd></div>
                 <div><dt className="text-sm text-muted-foreground">Transfers</dt><dd className="font-semibold">{formatNaira(d.transferCollected)}</dd></div>
+                {!!d.totals.expensesPaid && <div><dt className="text-sm text-muted-foreground">Paid out of the cash</dt><dd className="font-semibold">{formatNaira(d.totals.expensesPaid)}</dd></div>}
+                {!!d.totals.expensesPaid && <div><dt className="text-sm text-muted-foreground">Cash handed in</dt><dd className="font-semibold">{formatNaira(d.totals.cashToHandOver ?? 0)}</dd></div>}
               </dl>
               {d.credits && d.credits.length > 0 && (
                 <div>

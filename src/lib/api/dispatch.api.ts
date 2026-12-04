@@ -36,6 +36,12 @@ export interface Correction {
 
 const one = (r: { data: { data: { dispatch: Dispatch } } }) => r.data.data.dispatch;
 
+export interface PaidExpense {
+  category: string;
+  item: string;
+  amount: number;
+}
+
 export const dispatchApi = {
   day: async (date?: string): Promise<DaySheet> => {
     const { data } = await apiClient.get<{ data: DaySheet }>("/dispatches/day", { params: { date } });
@@ -56,7 +62,7 @@ export const dispatchApi = {
     return r.queued ? { queued: true } : { queued: false, dispatch: (r.data as { data: { dispatch: Dispatch } }).data.dispatch };
   },
   /** Safe to send twice: the server says "already reconciled". With no signal it is kept and sent later. */
-  reconcile: async (id: string, body: { cashCollected: number; transferCollected: number; credits?: CreditLine[]; overrideLimit?: boolean; notes?: string }, label = "Reconcile"): Promise<{ queued: false; dispatch: Dispatch } | { queued: true }> => {
+  reconcile: async (id: string, body: { cashCollected: number; transferCollected: number; credits?: CreditLine[]; expenses?: PaidExpense[]; overrideLimit?: boolean; notes?: string }, label = "Reconcile"): Promise<{ queued: false; dispatch: Dispatch } | { queued: true }> => {
     const r = await submitWrite<{ data: { dispatch: Dispatch } }>({
       kind: "reconcile", method: "post", url: `/dispatches/${id}/reconcile`, body: { ...body, clientId: `reconcile-${id}` }, label, group: `dispatch-${id}`,
     });

@@ -236,6 +236,10 @@ export interface Dispatch {
     expected: string;
     /** Given on credit (owed, not missing) */
     credit?: number;
+    /** Paid by the rep out of the cash collected */
+    expensesPaid?: number;
+    /** Cash collected minus expenses paid; what the rep hands in. Only once reconciled. */
+    cashToHandOver?: number | null;
     /** Positive = short, negative = over. Only once reconciled. */
     shortfall: string | null;
   };
