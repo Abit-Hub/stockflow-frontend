@@ -19,3 +19,4 @@ export { reportApi } from './report.api';
 export { customerApi } from './customer.api';
 export { transferApi } from './transfer.api';
 export { productionApi } from './production.api';
+export { intakeApi } from './intake.api';
