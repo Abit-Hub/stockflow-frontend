@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Download, Plus, Printer, Truck } from "lucide-react";
+import { Camera, Download, Plus, Printer, Truck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
 import { dispatchApi, reportApi } from "@/lib/api";
@@ -48,6 +48,11 @@ export default function DispatchDayPage() {
           <div className="flex flex-wrap gap-2 print:hidden">
             <Button variant="secondary" onClick={() => window.print()}><Printer /> Print</Button>
             <Button variant="secondary" onClick={() => reportApi.downloadCsv("day.csv", { date }, `day-${date}.csv`).catch(() => undefined)}><Download /> CSV</Button>
+            <Button variant="secondary" asChild>
+              <Link href="/dashboard/dispatch/ledger">
+                <Camera /> From ledger photo
+              </Link>
+            </Button>
             <Button asChild>
               <Link href="/dashboard/dispatch/new">
                 <Plus /> New load-out
