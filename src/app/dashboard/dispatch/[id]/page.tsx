@@ -12,6 +12,7 @@ import { CorrectionModal } from "@/components/dispatch/CorrectionModal";
 import { History } from "@/components/dispatch/History";
 import { PaidExpenses, paidTotal, toPaid, type PaidDraft } from "@/components/dispatch/PaidExpenses";
 import { CreditLines, creditTotal, toCredits, type CreditDraft } from "@/components/dispatch/CreditLines";
+import { EntryList } from "@/components/dispatch/EntryList";
 import { formatDate, formatDateTime, formatNaira, formatStock } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { PackQuantity } from "@/components/products/PackQuantity";
@@ -256,7 +257,13 @@ export default function DispatchPage() {
                 {!!d.totals.expensesPaid && <div><dt className="text-sm text-muted-foreground">Paid out of the cash</dt><dd className="font-semibold">{formatNaira(d.totals.expensesPaid)}</dd></div>}
                 {!!d.totals.expensesPaid && <div><dt className="text-sm text-muted-foreground">Cash handed in</dt><dd className="font-semibold">{formatNaira(d.totals.cashToHandOver ?? 0)}</dd></div>}
               </dl>
-              {d.credits && d.credits.length > 0 && (
+              {d.entries && d.entries.length > 0 && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Who bought and how they paid</p>
+                  <EntryList dispatchId={d.id} entries={d.entries} canTick={user?.role === "OWNER" || user?.role === "MANAGER"} />
+                </div>
+              )}
+              {d.credits && d.credits.length > 0 && !(d.entries && d.entries.length > 0) && (
                 <div>
                   <p className="text-sm text-muted-foreground">Given on credit</p>
                   <ul className="tabular-nums">

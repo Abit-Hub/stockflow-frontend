@@ -16,6 +16,7 @@ import {
   Truck,
   Camera,
   ClipboardList,
+  Landmark,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -51,6 +52,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard/stock-counts", label: "Stock counts", icon: ClipboardList, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/production", label: "Production", icon: Factory, roles: MANAGEMENT, distribution: true, dist: { tab: true, order: 3 } },
   { href: "/dashboard/reports", label: "Reports", icon: LineChart, roles: MANAGEMENT, distribution: true },
+  { href: "/dashboard/bank", label: "Bank", icon: Landmark, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/debtors", label: "Debtors", icon: Wallet, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/customers", label: "Customers", icon: Users, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/approvals", label: "Approvals", icon: ClipboardCheck, roles: MANAGEMENT, distribution: true },

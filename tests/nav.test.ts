@@ -36,4 +36,12 @@ describe("menu by business type", () => {
     }
     expect(hrefs("TECHNICIAN", true)).not.toContain("/dashboard/stock-counts");
   });
+
+  it("the bank page is for owners and managers of distribution businesses only", () => {
+    for (const role of ["OWNER", "MANAGER"] as const) {
+      expect(hrefs(role, true)).toContain("/dashboard/bank");
+      expect(hrefs(role, false)).not.toContain("/dashboard/bank");
+    }
+    expect(hrefs("TECHNICIAN", true)).not.toContain("/dashboard/bank");
+  });
 });

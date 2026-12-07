@@ -21,3 +21,4 @@ export { transferApi } from './transfer.api';
 export { productionApi } from './production.api';
 export { intakeApi } from './intake.api';
 export { stockCountApi } from './stockCount.api';
+export { bankApi } from './bank.api';

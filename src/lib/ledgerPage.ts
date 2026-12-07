@@ -1,4 +1,4 @@
-import type { ExpenseCategory, LedgerPage, LedgerSize } from "@/lib/api/intake.api";
+import type { EntryItem, EntryMethod, EntrySection, ExpenseCategory, LedgerPage, LedgerSize, NameMatch, Prices, SaveEntry } from "@/lib/api/intake.api";
 
 /** What the review form holds: text boxes, so a person can clear one and type again. */
 export interface EditLine {
@@ -17,21 +17,74 @@ export interface EditExpense {
   /** "" lets the server guess from the word */
   category: ExpenseCategory | "";
 }
+/** A customer named on the page, with who they turned out to be. */
+export interface EditEntry {
+  key: string;
+  section: EntrySection;
+  customerName: string;
+  amount: string;
+  items: EntryItem[];
+  ticked: boolean;
+  /** Struck through in the book: left out unless a person says otherwise */
+  crossedOut: boolean;
+  unclear: boolean;
+  /** "" until a person (or an exact match) has settled who this is */
+  customerId: string;
+  candidates: NameMatch["candidates"];
+}
+export interface EditPayment {
+  key: string;
+  customerName: string;
+  amount: string;
+  date: string;
+  method: "CASH" | "TRANSFER" | "POS";
+  customerId: string;
+  candidates: NameMatch["candidates"];
+}
 export interface EditPage {
   date: string;
   dateUncertain: boolean;
   lines: EditLine[];
   expenses: EditExpense[];
   bookTotals: LedgerPage["bookTotals"];
+  entries: EditEntry[];
+  laterPayments: EditPayment[];
+  /** Read-only: what else the page says */
+  cash: number | null;
+  totalCash: number | null;
+  bankDeposits: LedgerPage["bankDeposits"];
+  officeItems: LedgerPage["officeItems"];
 }
 
 const text = (n: number) => (n === 0 ? "" : String(n));
 
-export function toEdit(page: LedgerPage): EditPage {
+let keys = 0;
+const nextKey = () => `e${++keys}`;
+const norm = (s: string) => s.trim().toLowerCase();
+
+function resolve(name: string, matches: NameMatch[]): { customerId: string; candidates: NameMatch["candidates"] } {
+  const m = matches.find((x) => norm(x.name) === norm(name));
+  if (!m) return { customerId: "", candidates: [] };
+  if (m.status === "matched" && m.customerId) return { customerId: m.customerId, candidates: [] };
+  return { customerId: "", candidates: m.status === "likely" ? m.candidates : [] };
+}
+
+export function toEdit(page: LedgerPage, matches: NameMatch[] = []): EditPage {
   return {
     date: page.date,
     dateUncertain: page.dateUncertain,
     bookTotals: page.bookTotals,
+    cash: page.cash,
+    totalCash: page.totalCash,
+    bankDeposits: page.bankDeposits,
+    officeItems: page.officeItems,
+    entries: page.entries.map((e) => ({
+      key: nextKey(), section: e.section, customerName: e.customerName, amount: text(e.amount), items: e.items,
+      ticked: e.ticked, crossedOut: e.crossedOut, unclear: e.unclear, ...resolve(e.customerName, matches),
+    })),
+    laterPayments: page.laterPayments.map((p) => ({
+      key: nextKey(), customerName: p.customerName, amount: text(p.amount), date: p.date, method: "CASH" as const, ...resolve(p.customerName, matches),
+    })),
     lines: page.lines.map((l) => ({
       size: l.size,
       loadedCartons: text(l.loaded.cartons),
@@ -57,6 +110,14 @@ export function toPage(e: EditPage): LedgerPage {
     date: e.date,
     dateUncertain: e.dateUncertain,
     bookTotals: e.bookTotals,
+    cash: e.cash,
+    totalCash: e.totalCash,
+    bankDeposits: e.bankDeposits,
+    officeItems: e.officeItems,
+    laterPayments: e.laterPayments.map((p) => ({ customerName: p.customerName, amount: count(p.amount), date: p.date })),
+    entries: e.entries.map((x) => ({
+      section: x.section, customerName: x.customerName, amount: count(x.amount), items: x.items, ticked: x.ticked, crossedOut: x.crossedOut, unclear: x.unclear,
+    })),
     lines: e.lines.map((l) => ({
       size: l.size,
       loaded: { cartons: count(l.loadedCartons), loosePacks: count(l.loadedLoose) },
@@ -80,4 +141,58 @@ export function savingBlockedFor(role: string | undefined, date: string, today: 
 /** Sent only when at least one expense has a category chosen; the rest are guessed by the server. */
 export function categoriesFor(e: EditPage): (ExpenseCategory | null)[] | undefined {
   return e.expenses.some((x) => x.category) ? e.expenses.map((x) => x.category || null) : undefined;
+}
+
+export const methodOf = (s: EntrySection): EntryMethod => (s === "credit" ? "CREDIT" : s === "transfer" ? "TRANSFER" : "CASH");
+
+/** The lines a person has to settle before saving: someone still unidentified, or no amount. Struck-through lines are left out. */
+export const incompleteEntries = (e: EditPage) => e.entries.filter((x) => !x.crossedOut && (x.customerId === "" || count(x.amount) <= 0));
+export const incompletePayments = (e: EditPage) => e.laterPayments.filter((p) => p.customerId === "" || count(p.amount) <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(p.date));
+
+/** What goes to the server: one entry per live line, with what the customer took when the page lists it. */
+export function toEntries(e: EditPage, prices: Prices, productIds: Partial<Record<LedgerSize, string>>): SaveEntry[] {
+  return e.entries
+    .filter((x) => !x.crossedOut && x.customerId && count(x.amount) > 0)
+    .map((x) => {
+      const lines = new Map<string, number>();
+      for (const it of x.items) {
+        const productId = productIds[it.size];
+        const per = prices[it.size]?.packsPerCarton;
+        const packs = per ? it.cartons * per + it.loosePacks : 0;
+        if (productId && packs > 0) lines.set(productId, (lines.get(productId) ?? 0) + packs);
+      }
+      return {
+        customerId: x.customerId,
+        method: methodOf(x.section),
+        amount: count(x.amount),
+        ...(lines.size > 0 ? { lines: [...lines].map(([productId, packs]) => ({ productId, packs })) } : {}),
+      };
+    });
+}
+
+/** Another spelling of a customer, to remember: only where the book's name differs from the saved one. */
+export function aliasesFor(e: EditPage, nameOf: (id: string) => string | undefined): { customerId: string; alias: string }[] {
+  const seen = new Set<string>();
+  const out: { customerId: string; alias: string }[] = [];
+  for (const x of [...e.entries.filter((v) => !v.crossedOut), ...e.laterPayments]) {
+    const saved = x.customerId ? nameOf(x.customerId) : undefined;
+    const written = x.customerName.trim();
+    if (!saved || written.length < 2 || norm(saved) === norm(written)) continue;
+    const k = `${x.customerId}|${norm(written)}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push({ customerId: x.customerId, alias: written });
+    }
+  }
+  return out;
+}
+
+/** Named money that cannot be true given what was collected. Cash and transfer are what was typed, or worked out from the page. */
+export function entryMoneyProblems(named: { cash: number; transfer: number; credit: number }, sales: number, typed: { cash: string; transfer: string }): string[] {
+  const transfer = typed.transfer.trim() ? count(typed.transfer) : named.transfer;
+  const cash = typed.cash.trim() ? count(typed.cash) : Math.max(0, sales - transfer - named.credit);
+  const out: string[] = [];
+  if (named.cash > cash) out.push(`Customers named as paying cash add up to more than the cash collected (${named.cash.toLocaleString()} against ${cash.toLocaleString()}).`);
+  if (named.transfer > transfer) out.push(`Customers named as paying by transfer add up to more than the transfer collected (${named.transfer.toLocaleString()} against ${transfer.toLocaleString()}).`);
+  return out;
 }
