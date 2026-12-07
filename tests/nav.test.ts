@@ -29,6 +29,14 @@ describe("menu by business type", () => {
     expect(hrefs("TECHNICIAN", true)).toEqual(expect.arrayContaining(["/dashboard/products", "/dashboard/sync"]));
   });
 
+  it("stock counts are for owners and managers of distribution businesses only", () => {
+    for (const role of ["OWNER", "MANAGER"] as const) {
+      expect(hrefs(role, true)).toContain("/dashboard/stock-counts");
+      expect(hrefs(role, false)).not.toContain("/dashboard/stock-counts");
+    }
+    expect(hrefs("TECHNICIAN", true)).not.toContain("/dashboard/stock-counts");
+  });
+
   it("the bank page is for owners and managers of distribution businesses only", () => {
     for (const role of ["OWNER", "MANAGER"] as const) {
       expect(hrefs(role, true)).toContain("/dashboard/bank");

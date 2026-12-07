@@ -47,6 +47,10 @@ export const customerApi = {
     const { data } = await apiClient.post<{ data: { applied: boolean } }>(`/customers/payments/${paymentId}/void`, { reason });
     return data.data;
   },
+  /** What the customer owed before the book was entered. Owner only; one per customer. */
+  openingBalance: async (id: string, input: { amount: number; date: string; note?: string }): Promise<void> => {
+    await apiClient.post(`/customers/${id}/opening-balance`, input);
+  },
   /** The owner opened the WhatsApp link: remember when. */
   reminded: async (id: string): Promise<void> => {
     await apiClient.post(`/customers/${id}/reminded`, {});
