@@ -143,7 +143,7 @@ export function categoriesFor(e: EditPage): (ExpenseCategory | null)[] | undefin
   return e.expenses.some((x) => x.category) ? e.expenses.map((x) => x.category || null) : undefined;
 }
 
-export const methodOf = (s: EntrySection): EntryMethod => (s === "credit" ? "CREDIT" : s === "transfer" ? "TRANSFER" : "CASH");
+export const methodOf = (s: EntrySection): EntryMethod => (s === "credit" ? "CREDIT" : s === "transfer" ? "TRANSFER" : s === "pos" ? "POS" : "CASH");
 
 /** The lines a person has to settle before saving: someone still unidentified, or no amount. Struck-through lines are left out. */
 export const incompleteEntries = (e: EditPage) => e.entries.filter((x) => !x.crossedOut && (x.customerId === "" || count(x.amount) <= 0));
@@ -188,11 +188,13 @@ export function aliasesFor(e: EditPage, nameOf: (id: string) => string | undefin
 }
 
 /** Named money that cannot be true given what was collected. Cash and transfer are what was typed, or worked out from the page. */
-export function entryMoneyProblems(named: { cash: number; transfer: number; credit: number }, sales: number, typed: { cash: string; transfer: string }): string[] {
-  const transfer = typed.transfer.trim() ? count(typed.transfer) : named.transfer;
+export function entryMoneyProblems(named: { cash: number; transfer: number; pos?: number; credit: number }, sales: number, typed: { cash: string; transfer: string }): string[] {
+  // Card (POS) payments reach the account like transfers, so they are counted with them
+  const account = named.transfer + (named.pos ?? 0);
+  const transfer = typed.transfer.trim() ? count(typed.transfer) : account;
   const cash = typed.cash.trim() ? count(typed.cash) : Math.max(0, sales - transfer - named.credit);
   const out: string[] = [];
   if (named.cash > cash) out.push(`Customers named as paying cash add up to more than the cash collected (${named.cash.toLocaleString()} against ${cash.toLocaleString()}).`);
-  if (named.transfer > transfer) out.push(`Customers named as paying by transfer add up to more than the transfer collected (${named.transfer.toLocaleString()} against ${transfer.toLocaleString()}).`);
+  if (account > transfer) out.push(`Customers named as paying by transfer or POS add up to more than the transfer and POS collected (${account.toLocaleString()} against ${transfer.toLocaleString()}).`);
   return out;
 }

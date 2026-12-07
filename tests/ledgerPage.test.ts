@@ -87,6 +87,11 @@ describe("customers named on the page", () => {
     expect(aliasesFor(e, () => "Wincare")).toEqual([{ customerId: "c1", alias: "Wincare Pharm" }]);
   });
 
+  it("a POS line goes to the server as a POS payment", () => {
+    const e = toEdit(withEntries({ section: "pos", amount: 30_000 }), matches);
+    expect(toEntries(e, prices, {})[0]).toMatchObject({ method: "POS", amount: 30_000 });
+  });
+
   it("entries go back to the checker as they were edited", () => {
     const e = toEdit(withEntries({}), matches);
     e.entries[0].amount = "90,000";
@@ -97,5 +102,8 @@ describe("customers named on the page", () => {
     expect(entryMoneyProblems({ cash: 50_000, transfer: 100_000, credit: 20_000 }, 297_900, { cash: "", transfer: "" })).toEqual([]); // cash 177,900 left
     expect(entryMoneyProblems({ cash: 200_000, transfer: 100_000, credit: 20_000 }, 297_900, { cash: "", transfer: "" })).toHaveLength(1);
     expect(entryMoneyProblems({ cash: 0, transfer: 100_000, credit: 0 }, 297_900, { cash: "", transfer: "50,000" })).toHaveLength(1);
+    // card payments count with transfers
+    expect(entryMoneyProblems({ cash: 0, transfer: 60_000, pos: 30_000, credit: 0 }, 297_900, { cash: "", transfer: "90,000" })).toEqual([]);
+    expect(entryMoneyProblems({ cash: 0, transfer: 60_000, pos: 40_000, credit: 0 }, 297_900, { cash: "", transfer: "90,000" })).toHaveLength(1);
   });
 });

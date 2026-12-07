@@ -15,9 +15,10 @@ export function DayEntries({ day, canTick }: { day: DaySheet; canTick: boolean }
   return (
     <Card className="space-y-4 p-5">
       <h2 className="font-display text-lg font-bold">By customer</h2>
-      <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-5">
         <div><dt className="text-sm text-muted-foreground">Named cash</dt><dd className="font-semibold">{formatNaira(t.cash)}</dd></div>
         <div><dt className="text-sm text-muted-foreground">Named transfers</dt><dd className="font-semibold">{formatNaira(t.transfer)}</dd></div>
+        <div><dt className="text-sm text-muted-foreground">POS</dt><dd className="font-semibold">{formatNaira(t.pos ?? 0)}</dd></div>
         <div><dt className="text-sm text-muted-foreground">On credit</dt><dd className="font-semibold">{formatNaira(t.credit)}</dd></div>
         <div>
           <dt className="text-sm text-muted-foreground">Not named</dt>
@@ -32,7 +33,7 @@ export function DayEntries({ day, canTick }: { day: DaySheet; canTick: boolean }
         </p>
       )}
       {t.unconfirmedTransfers > 0 && (
-        <Alert tone="warning" title={`${t.unconfirmedTransfers} transfer${t.unconfirmedTransfers === 1 ? "" : "s"} not yet seen in the bank (${formatNaira(t.unconfirmedAmount)})`}>
+        <Alert tone="warning" title={`${t.unconfirmedTransfers} transfer or POS payment${t.unconfirmedTransfers === 1 ? "" : "s"} not yet seen in the bank (${formatNaira(t.unconfirmedAmount)})`}>
           <Link href="/dashboard/bank" className="font-semibold underline">Check them against your bank statement</Link>
         </Alert>
       )}

@@ -31,7 +31,7 @@ export interface LedgerExpense {
   amount: number;
   unclear: boolean;
 }
-export type EntrySection = "credit" | "transfer" | "cash" | "sale";
+export type EntrySection = "credit" | "transfer" | "cash" | "sale" | "pos";
 export interface EntryItem {
   size: LedgerSize;
   cartons: number;
@@ -74,7 +74,7 @@ export interface LedgerCheck {
   expenses: number;
   net: number;
   /** What the named lines add up to, by how they paid */
-  named: { cash: number; transfer: number; credit: number };
+  named: { cash: number; transfer: number; pos: number; credit: number };
   /** Everything to look at twice */
   flags: string[];
   /** Flags that stop the page being saved however sure the person is */
@@ -101,7 +101,7 @@ export interface ReadResult {
   matches: NameMatch[];
 }
 
-export type EntryMethod = "CASH" | "TRANSFER" | "CREDIT";
+export type EntryMethod = "CASH" | "TRANSFER" | "CREDIT" | "POS";
 export interface SaveEntry {
   customerId: string;
   method: EntryMethod;

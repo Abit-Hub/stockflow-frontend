@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Search } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
 import { bankApi, type MatchedLine, type OpenTransfer, type Suggestion } from "@/lib/api/bank.api";
 import { parseStatement } from "@/lib/statement";
@@ -18,6 +19,9 @@ const REASON: Record<Suggestion["reason"], string> = {
 
 export default function BankPage() {
   const { isDistribution, isLoading: loadingBusiness } = useBusiness();
+  const { user } = useAuth();
+  // Matching a statement is for owners and managers; a cashier ticks what the POS received
+  const canMatch = user?.role === "OWNER" || user?.role === "MANAGER";
   const toast = useToast();
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
@@ -70,9 +74,10 @@ export default function BankPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Bank" description="Check the transfers your reps recorded against what reached the bank. Nothing is ticked until you tick it." />
+      <PageHeader title="Bank" description="Check the transfers and POS payments recorded against what reached the bank. Nothing is ticked until you tick it." />
       {error && <Alert tone="danger">{error}</Alert>}
 
+      {canMatch && (
       <Card className="space-y-3 p-5">
         <h2 className="font-display text-lg font-bold">Match a bank statement</h2>
         <Field label="Paste the credits from your statement" hint="One credit per line, with the amount and the sender's name, for example “100,000 TRF FROM WINCARE PHARMACY”. Dates and reference numbers are ignored. Leave out money that went out.">
@@ -83,8 +88,9 @@ export default function BankPage() {
           {text.trim() && <span className="text-sm text-muted-foreground">{lines.length} credit{lines.length === 1 ? "" : "s"} found</span>}
         </div>
       </Card>
+      )}
 
-      {matched && (
+      {canMatch && matched && (
         <section className="space-y-3" aria-label="Matches">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold">Matches</h2>
@@ -130,15 +136,15 @@ export default function BankPage() {
         ) : open.error ? (
           <Alert tone="danger" onRetry={() => open.refetch()}>{getApiError(open.error)}</Alert>
         ) : (open.data ?? []).length === 0 ? (
-          <Card><EmptyState icon={<CheckCircle2 />} title="Every recorded transfer has been seen in the bank" /></Card>
+          <Card><EmptyState icon={<CheckCircle2 />} title="Every recorded transfer and POS payment has been seen in the bank" /></Card>
         ) : (
           <Card className="divide-y divide-border">
-            <p className="px-4 py-3 text-sm text-muted-foreground">{open.data!.length} transfer{open.data!.length === 1 ? "" : "s"} · {formatNaira(total)}. Oldest first.</p>
+            <p className="px-4 py-3 text-sm text-muted-foreground">{open.data!.length} payment{open.data!.length === 1 ? "" : "s"} · {formatNaira(total)}. Oldest first.</p>
             {open.data!.map((t: OpenTransfer) => (
               <div key={t.id} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2 tabular-nums">
                 <div>
                   <p className="font-semibold">{t.customerName}</p>
-                  <p className="text-sm text-muted-foreground">{formatDate(t.date)}</p>
+                  <p className="text-sm text-muted-foreground">{formatDate(t.date)} · {t.method === "POS" ? "POS" : "Transfer"} · {t.repName}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <strong>{formatNaira(t.amount)}</strong>

@@ -10,9 +10,9 @@ import { getApiError } from "@/lib/utils";
 import type { DispatchEntry } from "@/types";
 import { Alert, useToast } from "@/components/ui";
 
-const METHOD: Record<DispatchEntry["method"], string> = { CASH: "Cash", TRANSFER: "Transfer", CREDIT: "On credit" };
+const METHOD: Record<DispatchEntry["method"], string> = { CASH: "Cash", TRANSFER: "Transfer", POS: "POS", CREDIT: "On credit" };
 
-/** Who bought and how they paid on one dispatch. A transfer can be ticked once it shows in the bank. */
+/** Who bought and how they paid on one dispatch. A transfer or POS payment can be ticked once it shows in the bank. */
 export function EntryList({ dispatchId, entries, canTick }: { dispatchId: string; entries: DispatchEntry[]; canTick: boolean }) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -50,7 +50,7 @@ export function EntryList({ dispatchId, entries, canTick }: { dispatchId: string
             </div>
             <div className="flex items-center gap-3">
               <strong>{formatNaira(e.amount)}</strong>
-              {e.method === "TRANSFER" &&
+              {(e.method === "TRANSFER" || e.method === "POS") &&
                 (canTick ? (
                   <button
                     type="button"
