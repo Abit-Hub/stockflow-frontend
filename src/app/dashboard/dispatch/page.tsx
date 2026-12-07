@@ -13,6 +13,7 @@ import { getApiError } from "@/lib/utils";
 import { DispatchStatusBadge } from "@/components/dispatch/status";
 import { CloseDay } from "@/components/dispatch/CloseDay";
 import { Expenses } from "@/components/dispatch/Expenses";
+import { DayEntries } from "@/components/dispatch/DayEntries";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
 
 const today = () => format(new Date(), "yyyy-MM-dd");
@@ -85,6 +86,8 @@ export default function DispatchDayPage() {
           </div>
 
           <CloseDay day={data} isOwner={user?.role === "OWNER"} />
+
+          <DayEntries day={data} canTick={user?.role === "OWNER" || user?.role === "MANAGER"} />
 
           <Expenses day={data} isOwner={user?.role === "OWNER"} />
 

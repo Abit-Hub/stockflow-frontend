@@ -79,5 +79,9 @@ export const dispatchApi = {
     const { data } = await apiClient.post<{ data: { applied: boolean } }>(`/dispatches/${id}/corrections`, body);
     return data.data;
   },
+  /** Tick a transfer once it is seen in the bank (or take the tick off). Works on a closed day. */
+  confirmEntry: async (dispatchId: string, entryId: string, confirmed: boolean): Promise<void> => {
+    await apiClient.post(`/dispatches/${dispatchId}/entries/${entryId}/confirm`, { confirmed });
+  },
   cancel: async (id: string): Promise<Dispatch> => one(await apiClient.post(`/dispatches/${id}/cancel`)),
 };
