@@ -28,4 +28,12 @@ describe("menu by business type", () => {
   it("a cashier still sees the stock list and sync", () => {
     expect(hrefs("TECHNICIAN", true)).toEqual(expect.arrayContaining(["/dashboard/products", "/dashboard/sync"]));
   });
+
+  it("the bank page is for owners and managers of distribution businesses only", () => {
+    for (const role of ["OWNER", "MANAGER"] as const) {
+      expect(hrefs(role, true)).toContain("/dashboard/bank");
+      expect(hrefs(role, false)).not.toContain("/dashboard/bank");
+    }
+    expect(hrefs("TECHNICIAN", true)).not.toContain("/dashboard/bank");
+  });
 });

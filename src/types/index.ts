@@ -223,6 +223,8 @@ export interface Dispatch {
   cashCollected: string | null;
   transferCollected: string | null;
   sale: { id: string; invoiceNumber: string } | null;
+  /** Who bought and how they paid, when the day was recorded that way */
+  entries?: DispatchEntry[];
   /** Goods given on credit at reconcile */
   credits?: { id: string; customerId: string; amount: string; customer: { id: string; name: string } }[];
   lines: DispatchLine[];
@@ -245,6 +247,29 @@ export interface Dispatch {
   };
 }
 
+export interface DispatchEntry {
+  id: string;
+  method: "CASH" | "TRANSFER" | "CREDIT";
+  amount: string;
+  /** Transfers only: seen in the bank */
+  bankConfirmed: boolean;
+  bankConfirmedAt: string | null;
+  note: string | null;
+  customer: { id: string; name: string };
+  lines: { id: string; packs: number; unitPrice: string; product: { id: string; name: string } }[];
+}
+
+export interface DayEntryTotals {
+  cash: number;
+  transfer: number;
+  credit: number;
+  /** Collected but not named against anyone */
+  unattributedCash: number;
+  unattributedTransfer: number;
+  unconfirmedTransfers: number;
+  unconfirmedAmount: number;
+}
+
 export interface DaySheet {
   date: string;
   dispatches: Dispatch[];
@@ -259,6 +284,7 @@ export interface DaySheet {
   }[];
   totals: { expected: number; cashCollected: number; transferCollected: number; creditGiven?: number; openDispatches: number };
   closed: { closedAt: string; closedBy: { id: string; name: string }; note: string | null } | null;
+  entries?: DayEntryTotals;
   expenses: { total: number; items: Expense[] };
   /** Sold value minus expenses */
   net: number;
