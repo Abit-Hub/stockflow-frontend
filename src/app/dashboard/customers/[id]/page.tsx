@@ -11,6 +11,7 @@ import { formatDate, formatNaira, PAYMENT_LABELS } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { CustomerForm } from "@/components/customers/CustomerForm";
 import { PaymentDialog } from "@/components/customers/PaymentDialog";
+import { OpeningBalanceDialog } from "@/components/customers/OpeningBalanceDialog";
 import { RemindButton } from "@/components/customers/RemindButton";
 import type { StatementEntry } from "@/types";
 import { Alert, Badge, Button, Card, Field, Modal, PageHeader, Skeleton, StatCard, Textarea, useToast } from "@/components/ui";
@@ -23,6 +24,7 @@ export default function CustomerPage() {
   const queryClient = useQueryClient();
   const { data, isLoading, error, refetch } = useQuery({ queryKey: ["statement", id], queryFn: () => customerApi.statement(id) });
   const [paying, setPaying] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [editing, setEditing] = useState(false);
   const [voiding, setVoiding] = useState<StatementEntry | null>(null);
   const [reason, setReason] = useState("");
@@ -68,6 +70,7 @@ export default function CustomerPage() {
         <Card className="flex flex-col justify-center gap-2 p-4">
           <RemindButton customerId={id} url={data.whatsappUrl} size="md" />
           {data.balance > 0 && <Button onClick={() => setPaying(true)}>Record payment</Button>}
+          {isOwner && <Button variant="secondary" onClick={() => setOpening(true)}>Add what they owed before</Button>}
         </Card>
       </section>
 
@@ -113,6 +116,7 @@ export default function CustomerPage() {
       </Card>
 
       {paying && <PaymentDialog customerId={id} name={c.name} balance={data.balance} onClose={() => setPaying(false)} />}
+      {opening && <OpeningBalanceDialog customerId={id} name={c.name} onClose={() => setOpening(false)} />}
       {editing && <CustomerForm customer={c} onClose={() => setEditing(false)} />}
       {voiding && (
         <Modal
