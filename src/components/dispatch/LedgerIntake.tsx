@@ -4,14 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Camera, Plus, X } from "lucide-react";
-import { intakeApi, EXPENSE_CATEGORIES, EXPENSE_LABELS, LEDGER_SIZES, type LedgerCheck, type LedgerSize, type Prices } from "@/lib/api/intake.api";
+import { intakeApi, EXPENSE_CATEGORIES, EXPENSE_LABELS, LEDGER_SIZES, type LedgerCheck, type LedgerSize, type Prices, type ReadResult } from "@/lib/api/intake.api";
+import { customerApi } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { formatNaira } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { prepareImage, type PreparedImage } from "@/lib/image";
-import { categoriesFor, count, emptyExpense, emptyLine, savingBlockedFor, toEdit, toPage, type EditExpense, type EditLine, type EditPage } from "@/lib/ledgerPage";
-import { CreditLines, creditTotal, toCredits, type CreditDraft } from "@/components/dispatch/CreditLines";
+import { aliasesFor, categoriesFor, count, emptyExpense, emptyLine, entryMoneyProblems, incompleteEntries, incompletePayments, savingBlockedFor, toEdit, toEntries, toPage, type EditExpense, type EditLine, type EditPage } from "@/lib/ledgerPage";
+import { EntryRows, PaymentRows, emptyEntry, emptyPayment } from "@/components/dispatch/EntriesReview";
+import { CUSTOMERS_KEY } from "@/components/customers/CustomerPicker";
 import { Alert, Button, Card, Field, IconButton, Input, PageHeader, Select, Spinner, useToast } from "@/components/ui";
 
 type Step = "pick" | "reading" | "review";
@@ -26,7 +29,9 @@ export function LedgerIntake() {
 
   const [step, setStep] = useState<Step>("pick");
   const [error, setError] = useState("");
-  const [image, setImage] = useState<PreparedImage | null>(null);
+  const [photos, setPhotos] = useState<PreparedImage[]>([]);
+  const [readId, setReadId] = useState<string | undefined>();
+  const [productIds, setProductIds] = useState<ReadResult["productIds"]>({});
   const [page, setPage] = useState<EditPage | null>(null);
   const [check, setCheck] = useState<LedgerCheck | null>(null);
   const [prices, setPrices] = useState<Prices>({});
@@ -37,30 +42,41 @@ export function LedgerIntake() {
   const [area, setArea] = useState("");
   const [cash, setCash] = useState("");
   const [transfer, setTransfer] = useState("");
-  const [creditLines, setCreditLines] = useState<CreditDraft[]>([]);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   // One id per page being saved, so a double tap or a retry after a bad connection records the day once
   const [clientId, setClientId] = useState(() => crypto.randomUUID());
 
-  const choose = async (file: File | undefined) => {
-    if (!file) return;
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setError("");
+    try {
+      const room = 3 - photos.length;
+      const prepared = await Promise.all([...files].slice(0, room).map((f) => prepareImage(f)));
+      setPhotos((p) => [...p, ...prepared]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : getApiError(err));
+    } finally {
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const read = async () => {
     setError("");
     setStep("reading");
     try {
-      const prepared = await prepareImage(file);
-      setImage(prepared);
-      const r = await intakeApi.read({ mimeType: prepared.mimeType, imageBase64: prepared.imageBase64 });
-      setPage(toEdit(r.extraction));
+      const r = await intakeApi.read(photos.map((p) => ({ mimeType: p.mimeType, imageBase64: p.imageBase64 })));
+      setPage(toEdit(r.extraction, r.matches));
       setCheck(r.check);
       setPrices(r.prices);
+      setProductIds(r.productIds);
+      setReadId(r.readId);
+      lastPage.current = null;
       setAck(false);
       setStep("review");
     } catch (err) {
       setError(err instanceof Error && !("response" in err) ? err.message : getApiError(err));
       setStep("pick");
-    } finally {
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -107,12 +123,15 @@ export function LedgerIntake() {
   const flags = check?.flags ?? [];
   const blocking = check?.blocking ?? [];
   const soft = flags.filter((f) => !blocking.includes(f));
-  // Customers are the owner's and manager's to handle, so credit is theirs too
-  const canGiveCredit = user?.role === "OWNER" || user?.role === "MANAGER";
-  const credited = creditTotal(creditLines);
-  const overCredit = canGiveCredit && credited > (check?.sales ?? 0);
-  const incompleteCredit = creditLines.some((l) => (l.customerId === "") !== (Number(l.amount.replace(/,/g, "")) <= 0 || Number.isNaN(Number(l.amount.replace(/,/g, "")))));
-  const canSave = !!page && !!check && !checking && !busy && !blockedFor && !overCredit && !incompleteCredit && rep.trim().length >= 2 && page.lines.length > 0 && blocking.length === 0 && (soft.length === 0 || ack);
+  // Customers are the owner's and manager's to handle; payments written beside old credit are the owner's
+  const canHandleCustomers = user?.role === "OWNER" || user?.role === "MANAGER";
+  const isOwner = user?.role === "OWNER";
+  const { data: customers } = useQuery({ queryKey: CUSTOMERS_KEY, queryFn: () => customerApi.list(), enabled: canHandleCustomers });
+  const nameOf = (id: string) => customers?.find((c) => c.id === id)?.name;
+  const unsettled = canHandleCustomers && page ? incompleteEntries(page).length : 0;
+  const unsettledPay = isOwner && page ? incompletePayments(page).length : 0;
+  const moneyProblems = canHandleCustomers && check ? entryMoneyProblems(check.named, check.sales, { cash, transfer }) : [];
+  const canSave = !!page && !!check && !checking && !busy && !blockedFor && unsettled === 0 && unsettledPay === 0 && moneyProblems.length === 0 && rep.trim().length >= 2 && page.lines.length > 0 && blocking.length === 0 && (soft.length === 0 || ack);
 
   const save = async () => {
     if (!page || !canSave) return;
@@ -127,11 +146,15 @@ export function LedgerIntake() {
         area: area.trim() || undefined,
         cashCollected: cash.trim() ? count(cash) : undefined,
         transferCollected: transfer.trim() ? count(transfer) : undefined,
-        credits: canGiveCredit && credited > 0 ? toCredits(creditLines) : undefined,
+        entries: canHandleCustomers && page.entries.length > 0 ? toEntries(page, prices, productIds) : undefined,
+        aliases: canHandleCustomers ? aliasesFor(page, nameOf) : undefined,
+        laterPayments: isOwner && page.laterPayments.length > 0 ? page.laterPayments.map((p) => ({ customerId: p.customerId, amount: count(p.amount), date: p.date, method: p.method })) : undefined,
+        readId,
         expenseCategories: categoriesFor(page),
         acknowledgeFlags: ack,
       });
       toast.success(r.alreadySaved ? "This page was already saved" : `${r.dispatch.number} saved`);
+      for (const w of r.warnings ?? []) toast.error(w);
       router.push(`/dashboard/dispatch/${r.dispatch.id}`);
     } catch (err) {
       setError(getApiError(err));
@@ -155,21 +178,35 @@ export function LedgerIntake() {
 
       {step !== "review" && (
         <Card className="space-y-4 p-5">
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="sr-only" id="ledger-photo" onChange={(e) => choose(e.target.files?.[0])} />
+          <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only" id="ledger-photo" onChange={(e) => addPhotos(e.target.files)} />
           {step === "reading" ? (
             <div className="flex items-center gap-3 py-6" role="status">
               <Spinner />
               <div>
                 <p className="font-semibold">Reading the page…</p>
-                <p className="text-sm text-muted-foreground">This can take up to a minute. Keep this screen open.</p>
+                <p className="text-sm text-muted-foreground">This can take up to two minutes. Keep this screen open.</p>
               </div>
             </div>
           ) : (
             <>
-              <Button size="lg" block onClick={() => fileRef.current?.click()}>
-                <Camera /> Take or choose a photo
-              </Button>
-              <p className="text-sm text-muted-foreground">One page per photo, flat and well lit, with the whole page in the picture.</p>
+              {photos.length > 0 && (
+                <ul className="grid grid-cols-3 gap-2">
+                  {photos.map((p, i) => (
+                    <li key={p.previewUrl} className="relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.previewUrl} alt={`Photo ${i + 1} of the page`} className="h-32 w-full rounded-md object-cover" />
+                      <IconButton aria-label={`Remove photo ${i + 1}`} className="absolute right-1 top-1" onClick={() => setPhotos((x) => x.filter((_, k) => k !== i))}><X /></IconButton>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {photos.length < 3 && (
+                <Button size="lg" block variant={photos.length > 0 ? "secondary" : "primary"} onClick={() => fileRef.current?.click()}>
+                  <Camera /> {photos.length > 0 ? "Add another photo of this day" : "Take or choose a photo"}
+                </Button>
+              )}
+              {photos.length > 0 && <Button size="lg" block onClick={read}>Read {photos.length === 1 ? "the page" : `the ${photos.length} photos`}</Button>}
+              <p className="text-sm text-muted-foreground">Flat and well lit, with the whole page in the picture. If one day runs over more than one page, add up to 3 photos and they are read together.</p>
             </>
           )}
         </Card>
@@ -177,11 +214,13 @@ export function LedgerIntake() {
 
       {step === "review" && page && (
         <>
-          {image && (
+          {photos.length > 0 && (
             <details className="rounded-lg border border-border bg-surface p-3">
-              <summary className="min-h-11 cursor-pointer py-2 font-semibold">The photo</summary>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image.previewUrl} alt="The ledger page that was read" className="mt-2 max-h-[70vh] w-full rounded-md object-contain" />
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold">{photos.length === 1 ? "The photo" : `The ${photos.length} photos`}</summary>
+              {photos.map((p, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={p.previewUrl} src={p.previewUrl} alt={`Photo ${i + 1} of the ledger page that was read`} className="mt-2 max-h-[70vh] w-full rounded-md object-contain" />
+              ))}
             </details>
           )}
 
@@ -259,6 +298,39 @@ export function LedgerIntake() {
             <Button variant="secondary" onClick={() => edit((p) => ({ ...p, expenses: [...p.expenses, emptyExpense()] }))}><Plus /> Add an expense</Button>
           </section>
 
+          {canHandleCustomers && (
+            <section className="space-y-3" aria-label="Customers">
+              <h2 className="font-display text-lg font-bold">Customers</h2>
+              <p className="text-sm text-muted-foreground">Who bought and how they paid. Settle who each name is; a new name can be added on the spot.</p>
+              <EntryRows entries={page.entries} onChange={(entries) => edit((p) => ({ ...p, entries }))} />
+              <Button variant="secondary" onClick={() => edit((p) => ({ ...p, entries: [...p.entries, emptyEntry(crypto.randomUUID())] }))}><Plus /> Add a customer</Button>
+              {unsettled > 0 && <p className="text-sm text-danger" role="alert">{unsettled} customer line{unsettled === 1 ? "" : "s"} still need a customer and an amount.</p>}
+              {moneyProblems.map((m) => <p key={m} className="text-sm text-danger" role="alert">{m}</p>)}
+            </section>
+          )}
+
+          {isOwner && (page.laterPayments.length > 0 || page.entries.length > 0) && (
+            <section className="space-y-3" aria-label="Payments on earlier credit">
+              <h2 className="font-display text-lg font-bold">Payments on earlier credit</h2>
+              <p className="text-sm text-muted-foreground">Money a customer paid beside an older credit. It is recorded on the day it was paid, not on this page&apos;s day.</p>
+              <PaymentRows payments={page.laterPayments} today={today()} onChange={(laterPayments) => edit((p) => ({ ...p, laterPayments }))} />
+              <Button variant="secondary" onClick={() => edit((p) => ({ ...p, laterPayments: [...p.laterPayments, emptyPayment(crypto.randomUUID())] }))}><Plus /> Add a payment</Button>
+              {unsettledPay > 0 && <p className="text-sm text-danger" role="alert">{unsettledPay} payment{unsettledPay === 1 ? "" : "s"} still need a customer, an amount and a date.</p>}
+            </section>
+          )}
+
+          {(page.cash !== null || page.totalCash !== null || page.bankDeposits.length > 0 || page.officeItems.length > 0) && (
+            <Alert tone="info" title="Also written on the page">
+              <ul className="list-disc pl-5">
+                {page.cash !== null && <li>Cash {formatNaira(page.cash)}{!cash.trim() && <> · <button type="button" className="underline" onClick={() => setCash(String(page.cash))}>use as cash collected</button></>}</li>}
+                {page.totalCash !== null && <li>Total cash {formatNaira(page.totalCash)}</li>}
+                {page.bankDeposits.map((d, i) => <li key={i}>{d.label || "Bank"}: {formatNaira(d.amount)} paid into the bank</li>)}
+                {page.officeItems.map((o, i) => <li key={i}>Office: {o.size} {o.cartons ? `${o.cartons} ctn` : ""} {o.loosePacks ? `${o.loosePacks} pcs` : ""}{o.amount ? ` · ${formatNaira(o.amount)}` : ""}</li>)}
+              </ul>
+              <p className="mt-2 text-sm">These are shown for you to check. They are not saved with the day.</p>
+            </Alert>
+          )}
+
           <Card className="space-y-3 p-5" aria-live="polite">
             <h2 className="font-display text-lg font-bold">The day</h2>
             <dl className="grid grid-cols-3 gap-3 text-center">
@@ -269,21 +341,12 @@ export function LedgerIntake() {
             {checking && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Checking…</p>}
             <details className="rounded-md bg-surface-2 p-3">
               <summary className="min-h-11 cursor-pointer py-2 font-semibold">Money collected (optional)</summary>
-              <p className="mb-3 text-sm text-muted-foreground">Leave blank if everything sold, less any credit below, was collected in cash. If less came in, the difference stays on the day as a shortfall.</p>
+              <p className="mb-3 text-sm text-muted-foreground">Leave blank if everything sold, less any credit above, was collected in cash. If less came in, the difference stays on the day as a shortfall.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Cash (₦)"><Input inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value)} /></Field>
                 <Field label="Transfer (₦)"><Input inputMode="numeric" value={transfer} onChange={(e) => setTransfer(e.target.value)} /></Field>
               </div>
             </details>
-            {canGiveCredit && (
-              <details className="rounded-md bg-surface-2 p-3" open={creditLines.length > 0}>
-                <summary className="min-h-11 cursor-pointer py-2 font-semibold">Given on credit (optional)</summary>
-                <p className="mb-3 text-sm text-muted-foreground">Goods left with a customer to pay later. Choose the customer, or add a new one.</p>
-                <CreditLines lines={creditLines} onChange={setCreditLines} />
-                {overCredit && <p className="mt-3 text-sm text-danger" role="alert">{formatNaira(credited)} on credit is more than the {formatNaira(check?.sales ?? 0)} sold.</p>}
-                {incompleteCredit && <p className="mt-3 text-sm text-danger" role="alert">Each credit needs a customer and an amount.</p>}
-              </details>
-            )}
           </Card>
 
           {blocking.length > 0 && (
@@ -304,7 +367,7 @@ export function LedgerIntake() {
 
           <div className="flex flex-wrap gap-3">
             <Button size="lg" onClick={save} disabled={!canSave} loading={busy}>Save this day</Button>
-            <Button size="lg" variant="secondary" disabled={busy} onClick={() => { setStep("pick"); setPage(null); setCheck(null); lastPage.current = null; setError(""); setClientId(crypto.randomUUID()); }}>
+            <Button size="lg" variant="secondary" disabled={busy} onClick={() => { setStep("pick"); setPage(null); setCheck(null); setPhotos([]); setReadId(undefined); lastPage.current = null; setError(""); setClientId(crypto.randomUUID()); }}>
               Start again
             </Button>
           </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerPage } from "@/lib/api/intake.api";
-import { categoriesFor, count, savingBlockedFor, toEdit, toPage } from "@/lib/ledgerPage";
+import { aliasesFor, categoriesFor, count, entryMoneyProblems, incompleteEntries, savingBlockedFor, toEdit, toEntries, toPage } from "@/lib/ledgerPage";
+import type { NameMatch } from "@/lib/api/intake.api";
 
 const read: LedgerPage = {
   date: "2026-12-01",
@@ -8,6 +9,12 @@ const read: LedgerPage = {
   lines: [{ size: "15g", loaded: { cartons: 10, loosePacks: 0 }, returned: { cartons: 2, loosePacks: 5 }, unclear: true, rawText: "15g 10 ctn 2 ret" }],
   expenses: [{ item: "Fuel", amount: 5000, unclear: false }, { item: "UNCLEAR", amount: 700, unclear: true }],
   bookTotals: { sales: 161_000, expenses: null, net: null },
+  entries: [],
+  cash: null,
+  totalCash: null,
+  bankDeposits: [],
+  officeItems: [],
+  laterPayments: [],
 };
 
 describe("ledger page editing", () => {
@@ -41,5 +48,54 @@ describe("ledger page editing", () => {
     expect(savingBlockedFor("OWNER", "2026-12-01", "2026-12-06")).toBeNull();
     expect(savingBlockedFor("MANAGER", "2026-12-01", "2026-12-06")).toContain("owner");
     expect(savingBlockedFor("MANAGER", "2026-12-06", "2026-12-06")).toBeNull();
+  });
+});
+
+describe("customers named on the page", () => {
+  const entry = (over: object) => ({ section: "transfer" as const, customerName: "Wincare", amount: 100_000, items: [], ticked: false, crossedOut: false, unclear: false, ...over });
+  const withEntries = (...e: object[]): LedgerPage => ({ ...read, expenses: [], entries: e.map(entry) });
+  const matches: NameMatch[] = [
+    { name: "Wincare", status: "matched", customerId: "c1", candidates: [] },
+    { name: "Nurse Susy", status: "likely", candidates: [{ id: "c2", name: "Nurse Sussy", score: 0.9 }] },
+    { name: "Linda DSC", status: "none", candidates: [] },
+  ];
+  const prices = { "15g": { packsPerCarton: 100, packPrice: 202 }, "50g": { packsPerCarton: 60, packPrice: 470 } };
+
+  it("an exact match is settled, a close one waits for a person, a stranger needs adding", () => {
+    const e = toEdit(withEntries({}, { customerName: "nurse susy" }, { customerName: "Linda DSC" }), matches);
+    expect(e.entries.map((x) => x.customerId)).toEqual(["c1", "", ""]);
+    expect(e.entries[1].candidates.map((c) => c.id)).toEqual(["c2"]);
+    expect(incompleteEntries(e).map((x) => x.customerName)).toEqual(["nurse susy", "Linda DSC"]);
+  });
+
+  it("struck-through lines need nothing and are not sent; an entry with no amount is unfinished", () => {
+    const e = toEdit(withEntries({ crossedOut: true, customerName: "Nobody" }, { amount: 0 }), matches);
+    expect(incompleteEntries(e).map((x) => x.customerName)).toEqual(["Wincare"]);
+    expect(toEntries(e, prices, {})).toEqual([]);
+  });
+
+  it("sends who bought, how they paid, and what they took in packs", () => {
+    const e = toEdit(withEntries({ section: "cash", items: [{ size: "15g", cartons: 1, loosePacks: 5 }, { size: "50g", cartons: 1, loosePacks: 0 }, { size: "25g", cartons: 3, loosePacks: 0 }] }, { section: "credit", amount: 20_000, customerName: "Wincare" }), matches);
+    expect(toEntries(e, prices, { "15g": "p15", "50g": "p50" })).toEqual([
+      { customerId: "c1", method: "CASH", amount: 100_000, lines: [{ productId: "p15", packs: 105 }, { productId: "p50", packs: 60 }] }, // 25g is not in stock, so it is left out
+      { customerId: "c1", method: "CREDIT", amount: 20_000 },
+    ]);
+  });
+
+  it("remembers a spelling only when it differs from the saved name", () => {
+    const e = toEdit(withEntries({}, { customerName: "Wincare Pharm" }, { customerName: "wincare pharm" }), [{ name: "Wincare", status: "matched", customerId: "c1", candidates: [] }, { name: "Wincare Pharm", status: "matched", customerId: "c1", candidates: [] }, { name: "wincare pharm", status: "matched", customerId: "c1", candidates: [] }]);
+    expect(aliasesFor(e, () => "Wincare")).toEqual([{ customerId: "c1", alias: "Wincare Pharm" }]);
+  });
+
+  it("entries go back to the checker as they were edited", () => {
+    const e = toEdit(withEntries({}), matches);
+    e.entries[0].amount = "90,000";
+    expect(toPage(e).entries[0]).toMatchObject({ customerName: "Wincare", amount: 90_000, section: "transfer" });
+  });
+
+  it("named cash or transfer above what was collected is a problem; the default cash is what is left", () => {
+    expect(entryMoneyProblems({ cash: 50_000, transfer: 100_000, credit: 20_000 }, 297_900, { cash: "", transfer: "" })).toEqual([]); // cash 177,900 left
+    expect(entryMoneyProblems({ cash: 200_000, transfer: 100_000, credit: 20_000 }, 297_900, { cash: "", transfer: "" })).toHaveLength(1);
+    expect(entryMoneyProblems({ cash: 0, transfer: 100_000, credit: 0 }, 297_900, { cash: "", transfer: "50,000" })).toHaveLength(1);
   });
 });
