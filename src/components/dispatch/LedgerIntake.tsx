@@ -11,6 +11,7 @@ import { formatNaira } from "@/lib/format";
 import { getApiError } from "@/lib/utils";
 import { prepareImage, type PreparedImage } from "@/lib/image";
 import { categoriesFor, count, emptyExpense, emptyLine, savingBlockedFor, toEdit, toPage, type EditExpense, type EditLine, type EditPage } from "@/lib/ledgerPage";
+import { CreditLines, creditTotal, toCredits, type CreditDraft } from "@/components/dispatch/CreditLines";
 import { Alert, Button, Card, Field, IconButton, Input, PageHeader, Select, Spinner, useToast } from "@/components/ui";
 
 type Step = "pick" | "reading" | "review";
@@ -36,6 +37,7 @@ export function LedgerIntake() {
   const [area, setArea] = useState("");
   const [cash, setCash] = useState("");
   const [transfer, setTransfer] = useState("");
+  const [creditLines, setCreditLines] = useState<CreditDraft[]>([]);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   // One id per page being saved, so a double tap or a retry after a bad connection records the day once
@@ -105,7 +107,12 @@ export function LedgerIntake() {
   const flags = check?.flags ?? [];
   const blocking = check?.blocking ?? [];
   const soft = flags.filter((f) => !blocking.includes(f));
-  const canSave = !!page && !!check && !checking && !busy && !blockedFor && rep.trim().length >= 2 && page.lines.length > 0 && blocking.length === 0 && (soft.length === 0 || ack);
+  // Customers are the owner's and manager's to handle, so credit is theirs too
+  const canGiveCredit = user?.role === "OWNER" || user?.role === "MANAGER";
+  const credited = creditTotal(creditLines);
+  const overCredit = canGiveCredit && credited > (check?.sales ?? 0);
+  const incompleteCredit = creditLines.some((l) => (l.customerId === "") !== (Number(l.amount.replace(/,/g, "")) <= 0 || Number.isNaN(Number(l.amount.replace(/,/g, "")))));
+  const canSave = !!page && !!check && !checking && !busy && !blockedFor && !overCredit && !incompleteCredit && rep.trim().length >= 2 && page.lines.length > 0 && blocking.length === 0 && (soft.length === 0 || ack);
 
   const save = async () => {
     if (!page || !canSave) return;
@@ -120,6 +127,7 @@ export function LedgerIntake() {
         area: area.trim() || undefined,
         cashCollected: cash.trim() ? count(cash) : undefined,
         transferCollected: transfer.trim() ? count(transfer) : undefined,
+        credits: canGiveCredit && credited > 0 ? toCredits(creditLines) : undefined,
         expenseCategories: categoriesFor(page),
         acknowledgeFlags: ack,
       });
@@ -261,12 +269,21 @@ export function LedgerIntake() {
             {checking && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Checking…</p>}
             <details className="rounded-md bg-surface-2 p-3">
               <summary className="min-h-11 cursor-pointer py-2 font-semibold">Money collected (optional)</summary>
-              <p className="mb-3 text-sm text-muted-foreground">Leave blank if everything sold was collected in cash. If less came in, the difference stays on the day as a shortfall.</p>
+              <p className="mb-3 text-sm text-muted-foreground">Leave blank if everything sold, less any credit below, was collected in cash. If less came in, the difference stays on the day as a shortfall.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Cash (₦)"><Input inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value)} /></Field>
                 <Field label="Transfer (₦)"><Input inputMode="numeric" value={transfer} onChange={(e) => setTransfer(e.target.value)} /></Field>
               </div>
             </details>
+            {canGiveCredit && (
+              <details className="rounded-md bg-surface-2 p-3" open={creditLines.length > 0}>
+                <summary className="min-h-11 cursor-pointer py-2 font-semibold">Given on credit (optional)</summary>
+                <p className="mb-3 text-sm text-muted-foreground">Goods left with a customer to pay later. Choose the customer, or add a new one.</p>
+                <CreditLines lines={creditLines} onChange={setCreditLines} />
+                {overCredit && <p className="mt-3 text-sm text-danger" role="alert">{formatNaira(credited)} on credit is more than the {formatNaira(check?.sales ?? 0)} sold.</p>}
+                {incompleteCredit && <p className="mt-3 text-sm text-danger" role="alert">Each credit needs a customer and an amount.</p>}
+              </details>
+            )}
           </Card>
 
           {blocking.length > 0 && (

@@ -65,6 +65,8 @@ export interface SaveLedgerPage {
   area?: string;
   cashCollected?: number;
   transferCollected?: number;
+  /** Goods left with customers to pay later. Owner or manager only. */
+  credits?: { customerId: string; amount: number }[];
   /** One per expense, in order; null lets the server guess from the word */
   expenseCategories?: (ExpenseCategory | null)[];
   acknowledgeFlags: boolean;
