@@ -37,11 +37,13 @@ describe("menu by business type", () => {
     expect(hrefs("TECHNICIAN", true)).not.toContain("/dashboard/stock-counts");
   });
 
-  it("the bank page is for owners and managers of distribution businesses only", () => {
+  it("the bank page is for owners, managers and cashiers of distribution businesses only", () => {
     for (const role of ["OWNER", "MANAGER"] as const) {
       expect(hrefs(role, true)).toContain("/dashboard/bank");
       expect(hrefs(role, false)).not.toContain("/dashboard/bank");
     }
-    expect(hrefs("TECHNICIAN", true)).not.toContain("/dashboard/bank");
+    // a cashier takes the POS payments, so ticks them here
+    expect(hrefs("TECHNICIAN", true)).toContain("/dashboard/bank");
+    expect(hrefs("TECHNICIAN", false)).not.toContain("/dashboard/bank");
   });
 });

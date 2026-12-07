@@ -249,7 +249,7 @@ export interface Dispatch {
 
 export interface DispatchEntry {
   id: string;
-  method: "CASH" | "TRANSFER" | "CREDIT";
+  method: "CASH" | "TRANSFER" | "CREDIT" | "POS";
   amount: string;
   /** Transfers only: seen in the bank */
   bankConfirmed: boolean;
@@ -262,6 +262,7 @@ export interface DispatchEntry {
 export interface DayEntryTotals {
   cash: number;
   transfer: number;
+  pos: number;
   credit: number;
   /** Collected but not named against anyone */
   unattributedCash: number;

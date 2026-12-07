@@ -15,6 +15,7 @@ import { Alert, Button, Card, Field, Input, MoneyInput, Select } from "@/compone
 const SECTIONS = [
   { value: "credit", label: "On credit" },
   { value: "transfer", label: "Transfer" },
+  { value: "pos", label: "POS (card)" },
   { value: "cash", label: "Cash" },
   { value: "sale", label: "Cash sale" },
 ] as const;

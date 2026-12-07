@@ -7,6 +7,8 @@ export interface OpenTransfer {
   amount: number;
   /** The day it was recorded, YYYY-MM-DD */
   date: string;
+  method: "TRANSFER" | "POS";
+  repName: string;
 }
 export interface Suggestion {
   entryIds: string[];
