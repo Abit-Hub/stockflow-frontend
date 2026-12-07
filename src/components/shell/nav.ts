@@ -14,6 +14,7 @@ import {
   ArrowLeftRight,
   Factory,
   Truck,
+  Camera,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -43,6 +44,8 @@ const MANAGEMENT: Role[] = ["OWNER", "MANAGER"];
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: MANAGEMENT, tab: true, dist: { label: "Today", order: 0 } },
   { href: "/dashboard/dispatch", label: "Dispatch", icon: Truck, roles: MANAGEMENT, tab: true, distribution: true, dist: { order: 1 } },
+  // Owners and managers reach this from Dispatch; a cashier has no Dispatch, so it gets its own entry
+  { href: "/dashboard/dispatch/ledger", label: "Ledger photo", icon: Camera, roles: ["TECHNICIAN"], distribution: true },
   { href: "/dashboard/transfers", label: "Transfers", icon: ArrowLeftRight, roles: MANAGEMENT, distribution: true },
   { href: "/dashboard/production", label: "Production", icon: Factory, roles: MANAGEMENT, distribution: true, dist: { tab: true, order: 3 } },
   { href: "/dashboard/reports", label: "Reports", icon: LineChart, roles: MANAGEMENT, distribution: true },

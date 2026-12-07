@@ -13,6 +13,5 @@ export default function LedgerIntakePage() {
   if (!isDistribution) {
     return <Alert tone="info" title="Ledger photos are for distribution businesses">{user?.role === "OWNER" ? "Switch to Distribution under Settings first." : "Ask the owner to switch the business to Distribution."}</Alert>;
   }
-  if (user?.role !== "OWNER" && user?.role !== "MANAGER") return <Alert tone="info">Ask the owner or a manager to record the day from the ledger.</Alert>;
   return <LedgerIntake />;
 }

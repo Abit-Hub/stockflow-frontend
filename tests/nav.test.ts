@@ -20,6 +20,11 @@ describe("menu by business type", () => {
     expect(navFor("OWNER", false).find((i) => i.href === "/dashboard/products")?.label).toBe("Products");
     expect(navFor("OWNER", true).find((i) => i.href === "/dashboard/sales")?.label).toBe("Sales log");
   });
+  it("only a cashier in a distribution business gets its own ledger photo entry", () => {
+    expect(hrefs("TECHNICIAN", true)).toContain("/dashboard/dispatch/ledger");
+    expect(hrefs("TECHNICIAN", false)).not.toContain("/dashboard/dispatch/ledger");
+    for (const role of ["OWNER", "MANAGER"] as const) expect(hrefs(role, true)).not.toContain("/dashboard/dispatch/ledger");
+  });
   it("a cashier still sees the stock list and sync", () => {
     expect(hrefs("TECHNICIAN", true)).toEqual(expect.arrayContaining(["/dashboard/products", "/dashboard/sync"]));
   });
