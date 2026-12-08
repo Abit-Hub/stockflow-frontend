@@ -23,6 +23,8 @@ export interface LedgerLine {
   size: LedgerSize;
   loaded: Qty;
   returned: Qty;
+  /** The figure in the page's Sold column for this row, when it has one */
+  soldWritten: Qty | null;
   unclear: boolean;
   rawText: string;
 }
@@ -99,6 +101,8 @@ export interface ReadResult {
   productIds: Partial<Record<LedgerSize, string>>;
   /** Empty for cashiers, who do not handle customers */
   matches: NameMatch[];
+  /** Things the server corrected while reading, for a person to confirm */
+  notes: string[];
 }
 
 export type EntryMethod = "CASH" | "TRANSFER" | "CREDIT" | "POS";

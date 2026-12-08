@@ -32,6 +32,7 @@ export function LedgerIntake() {
   const [photos, setPhotos] = useState<PreparedImage[]>([]);
   const [readId, setReadId] = useState<string | undefined>();
   const [productIds, setProductIds] = useState<ReadResult["productIds"]>({});
+  const [notes, setNotes] = useState<string[]>([]);
   const [page, setPage] = useState<EditPage | null>(null);
   const [check, setCheck] = useState<LedgerCheck | null>(null);
   const [prices, setPrices] = useState<Prices>({});
@@ -71,6 +72,7 @@ export function LedgerIntake() {
       setPrices(r.prices);
       setProductIds(r.productIds);
       setReadId(r.readId);
+      setNotes(r.notes ?? []);
       lastPage.current = null;
       setAck(false);
       setStep("review");
@@ -241,6 +243,12 @@ export function LedgerIntake() {
             </div>
           </Card>
 
+          {notes.length > 0 && (
+            <Alert tone="warning" title="Corrected while reading">
+              <ul className="list-disc pl-5">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+            </Alert>
+          )}
+
           <section className="space-y-3" aria-label="Loaded and returned">
             <h2 className="font-display text-lg font-bold">Loaded and returned</h2>
             {page.lines.length === 0 && <Alert tone="warning">No rows were found on the page. Add the sizes that went out.</Alert>}
@@ -266,7 +274,12 @@ export function LedgerIntake() {
                     <Field label="Returned cartons"><Input inputMode="numeric" value={l.returnedCartons} onChange={(e) => setLine(i, { returnedCartons: e.target.value })} /></Field>
                     <Field label="Returned loose packs"><Input inputMode="numeric" value={l.returnedLoose} onChange={(e) => setLine(i, { returnedLoose: e.target.value })} /></Field>
                   </div>
-                  {sold !== undefined && <p className="text-sm text-muted-foreground">Sold: {sold} packs</p>}
+                  {sold !== undefined && (
+                    <p className="text-sm text-muted-foreground">
+                      Sold: {sold} packs
+                      {l.soldWritten && <> · the page&apos;s Sold column says {l.soldWritten.cartons ? `${l.soldWritten.cartons} cartons` : ""}{l.soldWritten.loosePacks ? ` ${l.soldWritten.loosePacks} loose packs` : ""}</>}
+                    </p>
+                  )}
                 </Card>
               );
             })}

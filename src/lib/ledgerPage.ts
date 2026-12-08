@@ -7,6 +7,8 @@ export interface EditLine {
   loadedLoose: string;
   returnedCartons: string;
   returnedLoose: string;
+  /** What the page's Sold column says; kept so the sums can be checked against it */
+  soldWritten: LedgerPage["lines"][number]["soldWritten"];
   unclear: boolean;
   rawText: string;
 }
@@ -91,6 +93,7 @@ export function toEdit(page: LedgerPage, matches: NameMatch[] = []): EditPage {
       loadedLoose: text(l.loaded.loosePacks),
       returnedCartons: text(l.returned.cartons),
       returnedLoose: text(l.returned.loosePacks),
+      soldWritten: l.soldWritten,
       unclear: l.unclear,
       rawText: l.rawText,
     })),
@@ -122,6 +125,7 @@ export function toPage(e: EditPage): LedgerPage {
       size: l.size,
       loaded: { cartons: count(l.loadedCartons), loosePacks: count(l.loadedLoose) },
       returned: { cartons: count(l.returnedCartons), loosePacks: count(l.returnedLoose) },
+      soldWritten: l.soldWritten,
       unclear: l.unclear,
       rawText: l.rawText,
     })),
@@ -129,7 +133,7 @@ export function toPage(e: EditPage): LedgerPage {
   };
 }
 
-export const emptyLine = (size: LedgerSize): EditLine => ({ size, loadedCartons: "", loadedLoose: "", returnedCartons: "", returnedLoose: "", unclear: false, rawText: "" });
+export const emptyLine = (size: LedgerSize): EditLine => ({ size, loadedCartons: "", loadedLoose: "", returnedCartons: "", returnedLoose: "", soldWritten: null, unclear: false, rawText: "" });
 export const emptyExpense = (): EditExpense => ({ item: "", amount: "", unclear: false, category: "" });
 
 /** Past days are the owner's to back-fill; today's page is daily work for owners and managers. */
