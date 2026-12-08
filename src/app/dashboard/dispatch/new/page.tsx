@@ -66,7 +66,7 @@ export default function NewLoadOutPage() {
         lines: rows.map((r) => ({ productId: r.productId, loadedPacks: Number(r.packs) })),
       });
       if (d.queued) {
-        toast.success("No signal: load-out saved on this phone and will be sent when you are online");
+        toast.success("No signal: take-out saved on this phone and will be sent when you are online");
         router.push("/dashboard/dispatch");
         return;
       }
@@ -81,9 +81,9 @@ export default function NewLoadOutPage() {
   return (
     <div className="space-y-5">
       <Link href="/dashboard/dispatch" className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Dispatch
+        <ArrowLeft className="size-4" /> Day sheet
       </Link>
-      <PageHeader title="New load-out" description={!past ? "Stock leaves the warehouse as soon as you save." : untracked ? `Recording ${date}. The warehouse count is not changed.` : `Recording ${date}. Stock leaves the warehouse now.`} />
+      <PageHeader title="New take-out" description={!past ? "Stock leaves the warehouse as soon as you save." : untracked ? `Recording ${date}. The warehouse count is not changed.` : `Recording ${date}. Stock leaves the warehouse now.`} />
 
       <form onSubmit={submit} className="space-y-5">
         {error && <Alert tone="danger">{error}</Alert>}

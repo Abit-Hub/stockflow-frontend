@@ -79,10 +79,10 @@ export function CloseDay({ day, isOwner }: { day: DaySheet; isOwner: boolean }) 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4">
         <p className="text-muted-foreground">
           {day.totals.openDispatches > 0
-            ? `Reconcile the ${day.totals.openDispatches} dispatch${day.totals.openDispatches > 1 ? "es" : ""} still out before closing.`
+            ? `Settle up the ${day.totals.openDispatches} take-out${day.totals.openDispatches > 1 ? "s" : ""} still out before closing.`
             : noDispatches
               ? "Nothing to close on this day."
-              : "Everything is reconciled. Close the day to lock these numbers."}
+              : "Everything is settled. Close the day to lock these numbers."}
         </p>
         <Button onClick={() => setConfirm(true)} disabled={day.totals.openDispatches > 0 || noDispatches}>
           <Lock /> Close day

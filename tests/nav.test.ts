@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navFor } from "@/components/shell/nav";
+import { groupNav, navFor } from "@/components/shell/nav";
 
 const hrefs = (role: "OWNER" | "MANAGER" | "TECHNICIAN", dist: boolean) => navFor(role, dist).map((i) => i.href);
 const tabs = (role: "OWNER" | "MANAGER" | "TECHNICIAN", dist: boolean) => navFor(role, dist).filter((i) => i.tab).map((i) => i.label);
@@ -12,8 +12,8 @@ describe("menu by business type", () => {
     expect(hrefs("OWNER", false)).toContain("/dashboard/pos");
     expect(tabs("OWNER", false)).toEqual(["Dashboard", "Point of sale", "Products", "Sales"]);
   });
-  it("distribution phone tabs are Today, Dispatch, Stock, Production", () => {
-    expect(tabs("OWNER", true)).toEqual(["Today", "Dispatch", "Stock", "Production"]);
+  it("distribution phone tabs are Today, Day sheet, Stock, Production", () => {
+    expect(tabs("OWNER", true)).toEqual(["Today", "Day sheet", "Stock", "Production"]);
   });
   it("renames only for distribution", () => {
     expect(navFor("OWNER", true).find((i) => i.href === "/dashboard/products")?.label).toBe("Stock");
@@ -45,5 +45,19 @@ describe("menu by business type", () => {
     // a cashier takes the POS payments, so ticks them here
     expect(hrefs("TECHNICIAN", true)).toContain("/dashboard/bank");
     expect(hrefs("TECHNICIAN", false)).not.toContain("/dashboard/bank");
+  });
+
+  it("a distribution menu sits under Today, Money, Stock and Manage, with nothing left ungrouped", () => {
+    for (const role of ["OWNER", "MANAGER", "TECHNICIAN"] as const) {
+      const groups = groupNav(navFor(role, true));
+      expect(groups.every((g) => g.group !== null)).toBe(true);
+      expect(groups.flatMap((g) => g.items).length).toBe(navFor(role, true).length);
+    }
+    expect(groupNav(navFor("OWNER", true)).map((g) => g.group)).toEqual(["Today", "Money", "Stock", "Manage"]);
+    expect(groupNav(navFor("OWNER", true))[1].items.map((i) => i.label)).toEqual(["Bank", "Debtors", "Customers", "Approvals", "Sales log"]);
+  });
+
+  it("a cashier's first four pages (his phone tabs) are Ledger photo, Bank, Stock, Sync", () => {
+    expect(navFor("TECHNICIAN", true).slice(0, 4).map((i) => i.label)).toEqual(["Ledger photo", "Bank", "Stock", "Sync"]);
   });
 });

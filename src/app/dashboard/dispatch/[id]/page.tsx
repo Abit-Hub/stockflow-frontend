@@ -117,7 +117,7 @@ export default function DispatchPage() {
           refresh(r.dispatch);
           queryClient.invalidateQueries({ queryKey: ["customers"] });
           queryClient.invalidateQueries({ queryKey: ["debtors"] });
-          toast.success("Reconciled");
+          toast.success("Settled");
         }
       } else {
         refresh(await dispatchApi.cancel(id));
@@ -138,7 +138,7 @@ export default function DispatchPage() {
   return (
     <div className="space-y-5">
       <Link href="/dashboard/dispatch" className="inline-flex min-h-11 items-center gap-1 text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Dispatch
+        <ArrowLeft className="size-4" /> Day sheet
       </Link>
       <PageHeader
         title={d.repName}
@@ -146,7 +146,7 @@ export default function DispatchPage() {
         actions={<DispatchStatusBadge status={d.status} />}
       />
 
-      {d.stockUntracked && <Alert tone="info">Recorded for a past day. This load-out never changed the warehouse count.</Alert>}
+      {d.stockUntracked && <Alert tone="info">Recorded for a past day. This take-out never changed the warehouse count.</Alert>}
       {actionError && <Alert tone="danger">{actionError}</Alert>}
       {d.dayClosed && (
         <Alert tone="info" title="This day is closed">
@@ -154,7 +154,7 @@ export default function DispatchPage() {
           {user?.role === "OWNER" ? "You can still correct it with a reason." : "To change anything, send a correction request to the owner."}
         </Alert>
       )}
-      {d.status === "CANCELLED" && <Alert tone="info">This load-out was cancelled and its stock went back to the warehouse.</Alert>}
+      {d.status === "CANCELLED" && <Alert tone="info">This take-out was cancelled and its stock went back to the warehouse.</Alert>}
 
       <ul className="space-y-3" aria-label="Sizes">
         {rows.map(({ l, dr, sold, amount, invalid: bad }) => (
@@ -241,10 +241,10 @@ export default function DispatchPage() {
               )}
               <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
                 <Button variant="secondary" onClick={() => setConfirm("cancel")} disabled={saving}>
-                  Cancel this load-out
+                  Cancel this take-out
                 </Button>
                 <Button onClick={() => setConfirm("reconcile")} disabled={!ready || dirty || invalid || saving} loading={saving && confirm === "reconcile"}>
-                  Reconcile
+                  Settle up
                 </Button>
               </div>
               {dirty && <p className="text-sm text-muted-foreground">Save your changes before reconciling.</p>}
@@ -278,7 +278,7 @@ export default function DispatchPage() {
               )}
               <Alert tone={shortNow > 0 ? "warning" : "success"} title={shortNow > 0 ? `Short by ${formatNaira(shortNow)}` : shortNow < 0 ? `Over by ${formatNaira(-shortNow)}` : "The money matched"} />
               <p className="text-sm text-muted-foreground">
-                Reconciled {d.reconciledAt && formatDateTime(d.reconciledAt)}
+                Settled {d.reconciledAt && formatDateTime(d.reconciledAt)}
                 {d.sale && <> · sale {d.sale.invoiceNumber}</>}
               </p>
             </div>
@@ -301,18 +301,18 @@ export default function DispatchPage() {
       <ConfirmDialog
         open={confirm === "reconcile"}
         tone="primary"
-        title="Reconcile this dispatch?"
+        title="Settle up this take-out?"
         message={`This records the sale of ${formatNaira(expected)} and the ${formatNaira(collected)} collected${credit > 0 ? `, with ${formatNaira(credit)} on credit` : ""}. You will not be able to change the numbers afterwards.`}
-        confirmLabel="Reconcile"
+        confirmLabel="Settle up"
         loading={saving}
         onConfirm={() => run("reconcile")}
         onCancel={() => setConfirm(null)}
       />
       <ConfirmDialog
         open={confirm === "cancel"}
-        title="Cancel this load-out?"
+        title="Cancel this take-out?"
         message="Everything still on the vehicle goes back into the warehouse stock, and the dispatch is closed."
-        confirmLabel="Cancel load-out"
+        confirmLabel="Cancel take-out"
         loading={saving}
         onConfirm={() => run("cancel")}
         onCancel={() => setConfirm(null)}
