@@ -1,14 +1,7 @@
-"use client";
-
-import dynamic from "next/dynamic";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { Hero } from "./Hero";
-
-// The hero loads first; the story and everything below it load as a separate chunk.
-const BelowFold = dynamic(() => import("./BelowFold"), {
-  loading: () => <div aria-hidden className="min-h-screen" />,
-});
+import { Proofs } from "./Proofs";
 
 export function LandingPage() {
   return (
@@ -22,7 +15,10 @@ export function LandingPage() {
       <Header />
       <main id="main" tabIndex={-1} className="outline-none">
         <Hero />
-        <BelowFold />
+        <Proofs />
+        <p className="mx-auto max-w-2xl px-4 py-12 text-center text-muted-foreground sm:px-8">
+          Run a shop with a till? StockFlow does that too: sell, take payment and print the receipt.
+        </p>
       </main>
       <Footer />
     </>

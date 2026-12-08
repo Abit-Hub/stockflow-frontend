@@ -21,7 +21,7 @@ export function Header() {
             href="#how"
             className="hidden rounded-md px-3 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground sm:block"
           >
-            How it works
+            What it does
           </a>
           <IconButton
             aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
