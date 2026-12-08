@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { AlertTriangle, Camera, ChevronDown, Download, Plus, Printer, Truck } from "lucide-react";
+import { AlertTriangle, Camera, Download, Plus, Printer, Truck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
 import { dispatchApi, reportApi } from "@/lib/api";
@@ -14,25 +14,10 @@ import { DispatchStatusBadge } from "@/components/dispatch/status";
 import { CloseDay } from "@/components/dispatch/CloseDay";
 import { Expenses } from "@/components/dispatch/Expenses";
 import { DayEntries } from "@/components/dispatch/DayEntries";
-import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
+import { dayAttention } from "@/lib/dayAttention";
+import { Alert, Button, Card, EmptyState, Field, Fold, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
 
 const today = () => format(new Date(), "yyyy-MM-dd");
-
-/** A section that stays shut until it is wanted. */
-function Fold({ title, hint, open, children }: { title: string; hint?: string; open?: boolean; children: React.ReactNode }) {
-  return (
-    <details open={open} className="group overflow-hidden rounded-lg border border-border bg-surface shadow-card">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-        <span>
-          <span className="font-display text-lg font-bold">{title}</span>
-          {hint && <span className="ml-2 text-sm text-muted-foreground">{hint}</span>}
-        </span>
-        <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
-      </summary>
-      {children}
-    </details>
-  );
-}
 
 export default function DispatchDayPage() {
   const { user } = useAuth();
@@ -102,17 +87,18 @@ export default function DispatchDayPage() {
           </div>
 
           {(() => {
-            const shortfall = data.dispatches.filter((d) => d.status === "RECONCILED").reduce((n, d) => n + Number(d.totals.shortfall ?? 0), 0);
-            const unseen = data.entries?.unconfirmedTransfers ?? 0;
-            const rows = [
-              data.totals.openDispatches > 0 && `${data.totals.openDispatches} take-out${data.totals.openDispatches === 1 ? " is" : "s are"} still out: enter what came back and settle up`,
-              shortfall > 0 && `Short by ${formatNaira(shortfall)} across the settled take-outs`,
-              unseen > 0 && `${unseen} transfer or POS payment${unseen === 1 ? " is" : "s are"} not yet seen in the bank (${formatNaira(data.entries?.unconfirmedAmount ?? 0)})`,
-            ].filter(Boolean) as string[];
+            const rows = dayAttention(data);
             if (rows.length === 0) return null;
             return (
               <Alert tone="warning" title="Needs attention">
-                <ul className="space-y-1">{rows.map((r) => <li key={r} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />{r}</li>)}</ul>
+                <ul className="space-y-1">
+                  {rows.map((r) => (
+                    <li key={r.text} className="flex items-start gap-2">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      {r.href ? <Link href={r.href} className="underline">{r.text}</Link> : r.text}
+                    </li>
+                  ))}
+                </ul>
               </Alert>
             );
           })()}
