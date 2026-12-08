@@ -5,7 +5,7 @@ export function Footer() {
         <p>
           <span className="font-display font-bold text-foreground">StockFlow</span> by Abit Hub
         </p>
-        <p>Inventory and point of sale for your shop.</p>
+        <p>Ledgers, stock and payments for distributors and shops.</p>
       </div>
     </footer>
   );
