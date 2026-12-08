@@ -6,7 +6,7 @@ import type { NameMatch } from "@/lib/api/intake.api";
 const read: LedgerPage = {
   date: "2026-12-01",
   dateUncertain: false,
-  lines: [{ size: "15g", loaded: { cartons: 10, loosePacks: 0 }, returned: { cartons: 2, loosePacks: 5 }, unclear: true, rawText: "15g 10 ctn 2 ret" }],
+  lines: [{ size: "15g", loaded: { cartons: 10, loosePacks: 0 }, returned: { cartons: 2, loosePacks: 5 }, soldWritten: null, unclear: true, rawText: "15g 10 ctn 2 ret" }],
   expenses: [{ item: "Fuel", amount: 5000, unclear: false }, { item: "UNCLEAR", amount: 700, unclear: true }],
   bookTotals: { sales: 161_000, expenses: null, net: null },
   entries: [],
@@ -48,6 +48,15 @@ describe("ledger page editing", () => {
     expect(savingBlockedFor("OWNER", "2026-12-01", "2026-12-06")).toBeNull();
     expect(savingBlockedFor("MANAGER", "2026-12-01", "2026-12-06")).toContain("owner");
     expect(savingBlockedFor("MANAGER", "2026-12-06", "2026-12-06")).toBeNull();
+  });
+});
+
+describe("the page's Sold column", () => {
+  it("is kept through editing, so the check still has it", () => {
+    const withSold: LedgerPage = { ...read, expenses: [], lines: [{ ...read.lines[0], soldWritten: { cartons: 8, loosePacks: 0 } }] };
+    const e = toEdit(withSold);
+    e.lines[0].returnedCartons = "2";
+    expect(toPage(e).lines[0].soldWritten).toEqual({ cartons: 8, loosePacks: 0 });
   });
 });
 
