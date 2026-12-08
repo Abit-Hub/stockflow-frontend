@@ -202,3 +202,30 @@ export function entryMoneyProblems(named: { cash: number; transfer: number; pos?
   if (account > transfer) out.push(`Customers named as paying by transfer or POS add up to more than the transfer and POS collected (${account.toLocaleString()} against ${transfer.toLocaleString()}).`);
   return out;
 }
+
+/** A row a person should open and look at: the reader was unsure, there is no product to price it, or a check names its size. */
+export function rowNeedsLook(line: EditLine, flags: string[], hasPrice: boolean): boolean {
+  if (line.unclear || !hasPrice) return true;
+  return flags.some((f) => f.startsWith(`${line.size}:`) && !f.includes("not confirmed"));
+}
+
+/** Lines still to settle come first, so the work is at the top. */
+export const unsettledFirst = <T extends { customerId: string; crossedOut?: boolean }>(rows: T[]): T[] =>
+  [...rows].sort((a, b) => Number(a.customerId !== "" || !!a.crossedOut) - Number(b.customerId !== "" || !!b.crossedOut));
+
+const REP_KEY = "stockflow.ledger.rep";
+/** The rep's name carries over from the last page, so a run of pages does not retype it. */
+export const rememberedRep = (): string => {
+  try {
+    return typeof window === "undefined" ? "" : (window.localStorage.getItem(REP_KEY) ?? "");
+  } catch {
+    return "";
+  }
+};
+export const rememberRep = (name: string) => {
+  try {
+    window.localStorage.setItem(REP_KEY, name);
+  } catch {
+    /* private mode: nothing to remember */
+  }
+};
