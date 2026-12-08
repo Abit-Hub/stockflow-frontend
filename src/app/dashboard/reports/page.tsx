@@ -180,7 +180,7 @@ export default function ReportsPage() {
                 <div className="flex justify-between"><dt>Cash</dt><dd className="font-semibold">{formatNaira(data.cash.cash)}</dd></div>
                 <div className="flex justify-between"><dt>Transfers</dt><dd className="font-semibold">{formatNaira(data.cash.transfer)}</dd></div>
                 {!!data.cash.onCredit && <div className="flex justify-between"><dt>Given on credit</dt><dd className="font-semibold">{formatNaira(data.cash.onCredit)}</dd></div>}
-                <div className="flex justify-between border-t border-border pt-2"><dt>Short (reconciled dispatches)</dt><dd className={`font-semibold ${data.cash.shortfall > 0 ? "text-warning-soft-foreground" : ""}`}>{data.cash.shortfall > 0 ? formatNaira(data.cash.shortfall) : data.cash.shortfall < 0 ? `Over ${formatNaira(-data.cash.shortfall)}` : "None"}</dd></div>
+                <div className="flex justify-between border-t border-border pt-2"><dt>Short (settled take-outs)</dt><dd className={`font-semibold ${data.cash.shortfall > 0 ? "text-warning-soft-foreground" : ""}`}>{data.cash.shortfall > 0 ? formatNaira(data.cash.shortfall) : data.cash.shortfall < 0 ? `Over ${formatNaira(-data.cash.shortfall)}` : "None"}</dd></div>
               </dl>
             </Card>
             {data.credit && (data.credit.given > 0 || data.credit.collected > 0 || data.credit.outstanding > 0) && (

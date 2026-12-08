@@ -13,7 +13,7 @@ import { FALLBACK_SETTINGS, useSettings } from "@/hooks/useSettings";
 import { cn } from "@/lib/utils";
 import { ROLE_LABELS, label as roleLabel } from "@/lib/format";
 import type { User } from "@/types";
-import { isActivePath, navFor } from "./nav";
+import { groupNav, isActivePath, navFor, type NavItem } from "./nav";
 import { SyncBadge } from "@/components/offline/SyncBadge";
 import { useOutbox } from "@/lib/offline/hooks";
 
@@ -84,8 +84,8 @@ export function AppShell({ user, onLogout: doLogout, children }: Props) {
   const items = navFor(user.role, isDistribution);
   const { data: pending } = useQuery({ queryKey: ["pending-count"], queryFn: reviewApi.pendingCount, enabled: isDistribution && user.role !== "TECHNICIAN", refetchInterval: 60_000 });
   const countFor = (href: string) => (href === "/dashboard/approvals" && pending ? pending : 0);
-  // Four tabs fit a phone; anything beyond goes under More
-  const tabs = items.filter((i) => i.tab).slice(0, 4);
+  // Four tabs fit a phone; anything beyond goes under More. A cashier has few pages, so the first four are his tabs.
+  const tabs = user.role === "TECHNICIAN" && isDistribution ? items.slice(0, 4) : items.filter((i) => i.tab).slice(0, 4);
   const more = items.filter((i) => !tabs.includes(i));
 
   const linkClass = (active: boolean) =>
@@ -96,6 +96,19 @@ export function AppShell({ user, onLogout: doLogout, children }: Props) {
         : "text-foreground/80 hover:bg-surface-2 hover:text-foreground",
     );
 
+  // A distribution business's menu sits under headings; a shop's stays one list
+  const sections = (list: NavItem[]) => (isDistribution ? groupNav(list) : [{ group: null, items: list }]);
+  const NavLink = ({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) => {
+    const active = isActivePath(pathname, item.href);
+    return (
+      <Link href={item.href} aria-current={active ? "page" : undefined} onClick={onNavigate} className={linkClass(active)}>
+        <item.icon aria-hidden />
+        {item.label}
+        {countFor(item.href) > 0 && <span className="ml-auto rounded-full bg-warning px-2 text-sm text-warning-foreground" aria-label={`${countFor(item.href)} waiting`}>{countFor(item.href)}</span>}
+      </Link>
+    );
+  };
+
   return (
     <div className="min-h-dvh bg-background">
       {/* Laptops and desktops: fixed sidebar */}
@@ -104,17 +117,13 @@ export function AppShell({ user, onLogout: doLogout, children }: Props) {
           <Brand shopName={shopName} />
           <SyncBadge />
         </div>
-        <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {items.map((item) => {
-            const active = isActivePath(pathname, item.href);
-            return (
-              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={linkClass(active)}>
-                <item.icon aria-hidden />
-                {item.label}
-                {countFor(item.href) > 0 && <span className="ml-auto rounded-full bg-warning px-2 text-sm text-warning-foreground" aria-label={`${countFor(item.href)} waiting`}>{countFor(item.href)}</span>}
-              </Link>
-            );
-          })}
+        <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {sections(items).map((sec) => (
+            <div key={sec.group ?? "all"} className="space-y-1">
+              {sec.group && <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{sec.group}</p>}
+              {sec.items.map((item) => <NavLink key={item.href} item={item} />)}
+            </div>
+          ))}
         </nav>
         <div className="space-y-1 border-t border-border p-3">
           <div className="px-2 py-2">
@@ -198,23 +207,13 @@ export function AppShell({ user, onLogout: doLogout, children }: Props) {
         <div className="space-y-4">
           <Person user={user} />
           {more.length > 0 && (
-            <nav aria-label="More pages" className="space-y-1">
-              {more.map((item) => {
-                const active = isActivePath(pathname, item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setMoreOpen(false)}
-                    className={linkClass(active)}
-                  >
-                    <item.icon aria-hidden />
-                    {item.label}
-                    {countFor(item.href) > 0 && <span className="ml-auto rounded-full bg-warning px-2 text-sm text-warning-foreground" aria-label={`${countFor(item.href)} waiting`}>{countFor(item.href)}</span>}
-                  </Link>
-                );
-              })}
+            <nav aria-label="More pages" className="space-y-4">
+              {sections(more).map((sec) => (
+                <div key={sec.group ?? "all"} className="space-y-1">
+                  {sec.group && <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{sec.group}</p>}
+                  {sec.items.map((item) => <NavLink key={item.href} item={item} onNavigate={() => setMoreOpen(false)} />)}
+                </div>
+              ))}
             </nav>
           )}
           <div className="space-y-1 border-t border-border pt-3">

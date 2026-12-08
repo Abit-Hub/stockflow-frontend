@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerPage } from "@/lib/api/intake.api";
-import { aliasesFor, categoriesFor, count, entryMoneyProblems, incompleteEntries, savingBlockedFor, toEdit, toEntries, toPage } from "@/lib/ledgerPage";
+import { aliasesFor, categoriesFor, count, entryMoneyProblems, incompleteEntries, rowNeedsLook, savingBlockedFor, toEdit, toEntries, toPage, unsettledFirst } from "@/lib/ledgerPage";
 import type { NameMatch } from "@/lib/api/intake.api";
 
 const read: LedgerPage = {
@@ -114,5 +114,25 @@ describe("customers named on the page", () => {
     // card payments count with transfers
     expect(entryMoneyProblems({ cash: 0, transfer: 60_000, pos: 30_000, credit: 0 }, 297_900, { cash: "", transfer: "90,000" })).toEqual([]);
     expect(entryMoneyProblems({ cash: 0, transfer: 60_000, pos: 40_000, credit: 0 }, 297_900, { cash: "", transfer: "90,000" })).toHaveLength(1);
+  });
+});
+
+describe("which rows to open and which lines to show first", () => {
+  const row = () => toEdit({ ...read, expenses: [] }).lines[0];
+
+  it("opens a row the reader was unsure of, one with no product, or one a check names; leaves the rest as one line", () => {
+    const sure = { ...row(), unclear: false };
+    expect(rowNeedsLook(sure, [], true)).toBe(false);
+    expect(rowNeedsLook({ ...sure, unclear: true }, [], true)).toBe(true);
+    expect(rowNeedsLook(sure, [], false)).toBe(true);
+    expect(rowNeedsLook(sure, ["15g: the page says 600 packs sold but loaded minus returned is 650."], true)).toBe(true);
+    expect(rowNeedsLook(sure, ["50g: row hard to read"], true)).toBe(false);
+    // an unconfirmed price is about the size, not this row's numbers
+    expect(rowNeedsLook(sure, ["15g: price ₦202 per pack is not confirmed, so sales may be wrong."], true)).toBe(false);
+  });
+
+  it("puts lines still to settle first, struck-through ones last", () => {
+    const rows = [{ id: "a", customerId: "c1" }, { id: "b", customerId: "" }, { id: "c", customerId: "", crossedOut: true }, { id: "d", customerId: "" }];
+    expect(unsettledFirst(rows).map((r) => r.id)).toEqual(["b", "d", "a", "c"]);
   });
 });

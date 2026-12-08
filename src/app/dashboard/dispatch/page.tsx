@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Camera, Download, Plus, Printer, Truck } from "lucide-react";
+import { AlertTriangle, Camera, ChevronDown, Download, Plus, Printer, Truck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusiness } from "@/hooks/useBusiness";
 import { dispatchApi, reportApi } from "@/lib/api";
@@ -17,6 +17,22 @@ import { DayEntries } from "@/components/dispatch/DayEntries";
 import { Alert, Button, Card, EmptyState, Field, Input, PageHeader, Skeleton, StatCard } from "@/components/ui";
 
 const today = () => format(new Date(), "yyyy-MM-dd");
+
+/** A section that stays shut until it is wanted. */
+function Fold({ title, hint, open, children }: { title: string; hint?: string; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details open={open} className="group overflow-hidden rounded-lg border border-border bg-surface shadow-card">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+        <span>
+          <span className="font-display text-lg font-bold">{title}</span>
+          {hint && <span className="ml-2 text-sm text-muted-foreground">{hint}</span>}
+        </span>
+        <ChevronDown className="size-5 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      {children}
+    </details>
+  );
+}
 
 export default function DispatchDayPage() {
   const { user } = useAuth();
@@ -43,7 +59,7 @@ export default function DispatchDayPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Dispatch"
+        title="Day sheet"
         description="What went out, what came back, and what was collected."
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
@@ -56,7 +72,7 @@ export default function DispatchDayPage() {
             </Button>
             <Button asChild>
               <Link href="/dashboard/dispatch/new">
-                <Plus /> New load-out
+                <Plus /> New take-out
               </Link>
             </Button>
           </div>
@@ -82,19 +98,33 @@ export default function DispatchDayPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <StatCard label="Sold (value)" value={formatNaira(data.totals.expected)} tone="info" />
             <StatCard label="Collected" value={formatNaira(collected)} note={`${formatNaira(data.totals.cashCollected)} cash · ${formatNaira(data.totals.transferCollected)} transfer`} tone="success" />
-            <StatCard label="Still out" value={data.totals.openDispatches} note={data.totals.openDispatches ? "not reconciled yet" : "all reconciled"} tone={data.totals.openDispatches ? "warning" : "success"} />
+            <StatCard label="Still out" value={data.totals.openDispatches} note={data.totals.openDispatches ? "not settled yet" : "all settled"} tone={data.totals.openDispatches ? "warning" : "success"} />
           </div>
 
-          <CloseDay day={data} isOwner={user?.role === "OWNER"} />
+          {(() => {
+            const shortfall = data.dispatches.filter((d) => d.status === "RECONCILED").reduce((n, d) => n + Number(d.totals.shortfall ?? 0), 0);
+            const unseen = data.entries?.unconfirmedTransfers ?? 0;
+            const rows = [
+              data.totals.openDispatches > 0 && `${data.totals.openDispatches} take-out${data.totals.openDispatches === 1 ? " is" : "s are"} still out: enter what came back and settle up`,
+              shortfall > 0 && `Short by ${formatNaira(shortfall)} across the settled take-outs`,
+              unseen > 0 && `${unseen} transfer or POS payment${unseen === 1 ? " is" : "s are"} not yet seen in the bank (${formatNaira(data.entries?.unconfirmedAmount ?? 0)})`,
+            ].filter(Boolean) as string[];
+            if (rows.length === 0) return null;
+            return (
+              <Alert tone="warning" title="Needs attention">
+                <ul className="space-y-1">{rows.map((r) => <li key={r} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />{r}</li>)}</ul>
+              </Alert>
+            );
+          })()}
 
-          <DayEntries day={data} canTick={user?.role === "OWNER" || user?.role === "MANAGER"} />
+          <CloseDay day={data} isOwner={user?.role === "OWNER"} />
 
           <Expenses day={data} isOwner={user?.role === "OWNER"} />
 
           {data.sizes.length > 0 && (
-            <Card className="overflow-hidden">
-              <table className="w-full text-left">
-                <caption className="border-b border-border px-4 py-3 text-left font-display text-lg font-bold">By size</caption>
+            <Fold title="By size" hint={`${data.sizes.length} size${data.sizes.length === 1 ? "" : "s"}`}>
+              <table className="w-full border-t border-border text-left">
+                <caption className="sr-only">By size</caption>
                 <thead>
                   <tr className="text-sm text-muted-foreground">
                     <th scope="col" className="px-4 py-2 font-medium">Size</th>
@@ -116,19 +146,25 @@ export default function DispatchDayPage() {
                   ))}
                 </tbody>
               </table>
-            </Card>
+            </Fold>
+          )}
+
+          {(data.entries && (data.dispatches.some((d) => (d.entries?.length ?? 0) > 0) || data.entries.unattributedCash > 0 || data.entries.unattributedTransfer > 0)) && (
+            <Fold title="By customer" hint="who paid what and how" open={(data.entries.unconfirmedTransfers ?? 0) > 0}>
+              <DayEntries day={data} canTick={user?.role === "OWNER" || user?.role === "MANAGER"} bare />
+            </Fold>
           )}
 
           {data.dispatches.length === 0 ? (
             <Card>
               <EmptyState
                 icon={<Truck />}
-                title="Nothing loaded out this day"
-                hint="Start a load-out when a vehicle leaves the warehouse."
+                title="Nothing taken out this day"
+                hint="Start a take-out when a vehicle leaves the warehouse."
                 action={
                   <Button asChild>
                     <Link href="/dashboard/dispatch/new">
-                      <Plus /> New load-out
+                      <Plus /> New take-out
                     </Link>
                   </Button>
                 }

@@ -13,6 +13,7 @@ import { CloseDay } from "@/components/dispatch/CloseDay";
 import { Expenses } from "@/components/dispatch/Expenses";
 import { DispatchStatusBadge } from "@/components/dispatch/status";
 import { Alert, buttonStyles, Field, Input, PageHeader, Skeleton } from "@/components/ui";
+import { CashierHome } from "./CashierHome";
 import { GetStarted } from "./GetStarted";
 import { NeedsYou } from "./NeedsYou";
 import { StepCard } from "./StepCard";
@@ -31,15 +32,7 @@ export function TodayHome() {
   const stock = useQuery({ queryKey: ["stock-overview"], queryFn: async () => (await productsApi.getAll({ isActive: true, limit: 100 })).data.products });
   const batches = useQuery({ queryKey: ["production-batches"], queryFn: productionApi.batches, enabled: manage });
 
-  if (!manage) {
-    return (
-      <div className="space-y-5">
-        <PageHeader title={first ? `Hello, ${first}` : "Today"} description="Load-outs, returns and cash are recorded by a manager." />
-        <Alert tone="info">Ask a manager to record load-outs. You can look at stock on the Stock page.</Alert>
-        <Link href="/dashboard/products" className={buttonStyles()}>Open Stock</Link>
-      </div>
-    );
-  }
+  if (!manage) return <CashierHome />;
 
   const d = day.data;
   const low = (stock.data ?? []).filter((p) => p.quantity <= p.reorderLevel);
@@ -98,8 +91,8 @@ export function TodayHome() {
         n={2}
         title="Out on the road"
         done={!!d && !nothingLoaded && out.length === 0}
-        status={!d ? "Loading…" : nothingLoaded ? "Nothing loaded out yet" : out.length > 0 ? `${out.length} still out, ${pluralize(reconciled.length, "load-out")} reconciled` : "Everything is back and reconciled"}
-        action={!closed && <Link href="/dashboard/dispatch/new" className={buttonStyles({ size: "sm" })}><Plus /> New load-out</Link>}
+        status={!d ? "Loading…" : nothingLoaded ? "Nothing taken out yet" : out.length > 0 ? `${out.length} still out, ${pluralize(reconciled.length, "take-out")} settled` : "Everything is back and settled"}
+        action={!closed && <Link href="/dashboard/dispatch/new" className={buttonStyles({ size: "sm" })}><Plus /> New take-out</Link>}
       >
         {(d?.dispatches.length ?? 0) > 0 && (
           <ul className="space-y-2">
@@ -127,7 +120,7 @@ export function TodayHome() {
         done={!!d && !nothingLoaded && out.length === 0 && shortfall <= 0}
         status={!d ? "Loading…" : `Sold ${formatNaira(d.totals.expected)} · collected ${formatNaira(collected)}${d.totals.creditGiven ? ` · on credit ${formatNaira(d.totals.creditGiven)}` : ""}`}
       >
-        {shortfall > 0 && <Alert tone="warning">Short by {formatNaira(shortfall)} across reconciled load-outs. Open them to see which.</Alert>}
+        {shortfall > 0 && <Alert tone="warning">Short by {formatNaira(shortfall)} across settled take-outs. Open them to see which.</Alert>}
         {shortfall < 0 && <p className="text-success-soft-foreground">Over by {formatNaira(-shortfall)}.</p>}
       </StepCard>
 

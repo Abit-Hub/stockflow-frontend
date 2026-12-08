@@ -6,15 +6,24 @@ import type { DaySheet } from "@/types";
 import { Alert, Card } from "@/components/ui";
 import { EntryList } from "@/components/dispatch/EntryList";
 
+function Wrap({ bare, children }: { bare?: boolean; children: React.ReactNode }) {
+  if (bare) return <div className="space-y-4 px-4 pb-4">{children}</div>;
+  return (
+    <Card className="space-y-4 p-5">
+      <h2 className="font-display text-lg font-bold">By customer</h2>
+      {children}
+    </Card>
+  );
+}
+
 /** The day by customer: who paid what and how, what is not named against anyone, and transfers still to check in the bank. */
-export function DayEntries({ day, canTick }: { day: DaySheet; canTick: boolean }) {
+export function DayEntries({ day, canTick, bare }: { day: DaySheet; canTick: boolean; bare?: boolean }) {
   const t = day.entries;
   const withEntries = day.dispatches.filter((d) => (d.entries?.length ?? 0) > 0);
   if (!t || (withEntries.length === 0 && t.unattributedCash === 0 && t.unattributedTransfer === 0)) return null;
 
   return (
-    <Card className="space-y-4 p-5">
-      <h2 className="font-display text-lg font-bold">By customer</h2>
+    <Wrap bare={bare}>
       <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-5">
         <div><dt className="text-sm text-muted-foreground">Named cash</dt><dd className="font-semibold">{formatNaira(t.cash)}</dd></div>
         <div><dt className="text-sm text-muted-foreground">Named transfers</dt><dd className="font-semibold">{formatNaira(t.transfer)}</dd></div>
@@ -46,6 +55,6 @@ export function DayEntries({ day, canTick }: { day: DaySheet; canTick: boolean }
           <EntryList dispatchId={d.id} entries={d.entries ?? []} canTick={canTick} />
         </section>
       ))}
-    </Card>
+    </Wrap>
   );
 }

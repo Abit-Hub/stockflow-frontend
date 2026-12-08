@@ -3,6 +3,7 @@
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { useBusiness } from "@/hooks/useBusiness";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AppShell } from "@/components/shell/AppShell";
 import { PageLoader } from "@/components/ui";
@@ -15,13 +16,13 @@ export default function DashboardLayout({
   const { user, isLoading, isAuthenticated, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
+  const { isDistribution, isLoading: loadingBusiness } = useBusiness();
 
-  // Cashiers (TECHNICIAN) have no dashboard home: send them to the point of sale
+  // A shop's cashier has no dashboard home: send them to the point of sale. A distribution cashier has a home of his own.
+  const toPos = !!user && user.role === "TECHNICIAN" && !isDistribution && pathname === "/dashboard";
   useEffect(() => {
-    if (!isLoading && user && user.role === "TECHNICIAN" && pathname === "/dashboard") {
-      router.replace("/dashboard/pos");
-    }
-  }, [isLoading, user, pathname, router]);
+    if (!isLoading && !loadingBusiness && toPos) router.replace("/dashboard/pos");
+  }, [isLoading, loadingBusiness, toPos, router]);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -29,7 +30,7 @@ export default function DashboardLayout({
     }
   }, [isLoading, isAuthenticated, router, pathname]);
 
-  if (isLoading) {
+  if (isLoading || (user?.role === "TECHNICIAN" && loadingBusiness)) {
     return (
       <div className="grid min-h-dvh place-items-center bg-background">
         <PageLoader label="Loading your shop" />
@@ -39,8 +40,8 @@ export default function DashboardLayout({
 
   if (!isAuthenticated || !user) return null;
 
-  // Cashiers are redirected above; render nothing for that one frame
-  if (user.role === "TECHNICIAN" && pathname === "/dashboard") return null;
+  // A shop's cashier is redirected above; render nothing for that one frame
+  if (toPos) return null;
 
   const handleLogout = async () => {
     await logout();

@@ -36,7 +36,7 @@ export function describe(e: AuditEntry, names: Names): { title: string; details:
     case "dispatch.lines":
       return { title: "Changed loaded or returned", details: lineChanges(e.before, e.after, names, pc) };
     case "dispatch.reconcile":
-      return { title: "Reconciled", details: [`Expected ${money(e.after?.expected)}, cash ${money(e.after?.cash)}, transfers ${money(e.after?.transfer)}`] };
+      return { title: "Settled up", details: [`Expected ${money(e.after?.expected)}, cash ${money(e.after?.cash)}, transfers ${money(e.after?.transfer)}`] };
     case "dispatch.cancel":
       return { title: "Cancelled, stock returned", details: [] };
     case "dispatch.correction": {

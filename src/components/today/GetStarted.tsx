@@ -25,7 +25,7 @@ export function GetStarted() {
       <ol className="list-decimal space-y-1 pl-5">
         <li>Count what is in the warehouse once and enter it on the Stock page. A rough count is fine.</li>
         <li>Record each day&apos;s production on the Production page, so stock stays right by itself.</li>
-        <li>Load out, take returns and reconcile here. Past days can be recorded with the date on New load-out.</li>
+        <li>Record a take-out, enter what came back and settle up here. Past days can be recorded with the date on New take-out.</li>
       </ol>
       <div className="flex flex-wrap gap-2">
         <Link href="/dashboard/products" className={buttonStyles({ variant: "secondary" })}>Open Stock</Link>
