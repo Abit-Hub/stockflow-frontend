@@ -36,7 +36,9 @@ self.addEventListener("fetch", (e) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            if (res.ok) caches.open(STATIC).then((c) => c.put(req, res.clone()));
+            // clone now: the body is gone once the page has read it
+            const copy = res.ok ? res.clone() : null;
+            if (copy) caches.open(STATIC).then((c) => c.put(req, copy));
             return res;
           }),
       ),
@@ -50,7 +52,8 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok && !res.redirected) caches.open(PAGES).then((c) => c.put(req, res.clone()));
+          const copy = res.ok && !res.redirected ? res.clone() : null;
+          if (copy) caches.open(PAGES).then((c) => c.put(req, copy));
           return res;
         })
         .catch(async () => {
